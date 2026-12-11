@@ -77,6 +77,12 @@ class TestStreamingNLUAndAgent(unittest.TestCase):
         self.assertEqual(st4.filters["max_price"], 500)
         self.assertEqual(st4.filters["size"], "L")
 
+        st5 = self._parse("show me black Strido sneekers size 9 switch to size 10 for gifting")
+        self.assertEqual(st5.filters["brand"], "Strydo")
+        self.assertEqual(st5.filters["category"], "sneakers")
+        self.assertEqual(st5.filters["size"], "10")
+        self.assertTrue(st5.in_closing)
+
     def test_tunable_max_wasted_searches_budget(self):
         words = "Urbanyx olive green hooded sweatshirt small below one thousand five hundred for office".split()
         for limit in (0, 1, 2):

@@ -5,6 +5,7 @@ tracking mid-request corrections, Hinglish phrases, and closing cues.
 """
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
@@ -327,7 +328,7 @@ BUDGET_POST_CUES = {"tak", "rupees", "rs"}
 BUDGET_POST_PHRASES = {("ke", "andar"), ("se", "kam"), ("se", "neeche")}
 
 CORRECTION_SINGLE = {
-    "oops", "sorry", "actually", "wait", "nahi", "nah", "nope", "matlab", "rather", "cancel",
+    "oops", "sorry", "actually", "wait", "nahi", "nah", "nope", "matlab", "rather", "cancel", "instead",
 }
 CORRECTION_PHRASES = {
     ("no", "no"),
@@ -335,8 +336,11 @@ CORRECTION_PHRASES = {
     ("i", "meant"),
     ("make", "that"),
     ("make", "it"),
+    ("make", "this"),
     ("change", "that"),
     ("change", "it"),
+    ("change", "to"),
+    ("switch", "to"),
     ("or", "rather"),
     ("scratch", "that"),
     ("scratch", "it"),
@@ -365,7 +369,14 @@ CLOSING_PREFIXES: List[Tuple[str, ...]] = [
     ("for", "work"),
     ("for", "college"),
     ("for", "gym"),
+    ("for", "gifting"),
+    ("for", "party"),
+    ("for", "parties"),
+    ("for", "travel"),
+    ("for", "daily"),
     ("as",),
+    ("asap",),
+    ("jaldi",),
     ("need",),
     ("nothing",),
     ("please",),
@@ -376,6 +387,18 @@ CLOSING_PREFIXES: List[Tuple[str, ...]] = [
     ("dikhao", "na"),
     ("hai", "kya"),
 ]
+
+# Common non-slot words (>= 5 chars) that must never trigger fuzzy matching
+NON_FUZZY_WORDS = {
+    "please", "thanks", "thank", "brother", "sister", "wedding", "office", "college",
+    "nothing", "flashy", "budget", "within", "below", "under", "change", "actually",
+    "sorry", "cancel", "switch", "instead", "rather", "number", "hundred", "thousand",
+    "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+    "eighteen", "nineteen", "chahiye", "milega", "dikhao", "bhaiya", "aapke", "mujhe",
+    "hazaar", "hazar", "pandrah", "satrah", "saadhe", "sadhe", "looking", "casual",
+    "running", "formal", "pair", "rupees", "daily", "travel", "party", "gifting",
+}
 
 
 def clean_token(raw: str) -> str:
@@ -532,6 +555,13 @@ class StreamingNLU:
 
         self.max_phrase_len = max(len(k) for k in self.phrase_table)
 
+        # Single-word targets (>= 5 chars) eligible for typo fallback
+        self.fuzzy_vocab: Dict[str, Tuple[str, str]] = {}
+        for seg, target in self.phrase_table.items():
+            if len(seg) == 1 and len(seg[0]) >= 5 and target[0] in ("brand", "category", "colour"):
+                self.fuzzy_vocab[seg[0]] = target
+        self._fuzzy_keys = list(self.fuzzy_vocab.keys())
+
     def feed_word(self, state: ParseState, raw_word: str) -> ParseState:
         """Append one word and recompute the full incremental parse cleanly."""
         state.raw_words.append(raw_word)
@@ -669,6 +699,16 @@ class StreamingNLU:
 
                 i = end_i
                 continue
+
+            # Fuzzy typo fallback for unseen misspellings (e.g. "Strido", "sneekers")
+            if len(t) >= 5 and t not in NON_FUZZY_WORDS and t.isalpha():
+                close = difflib.get_close_matches(t, self._fuzzy_keys, n=1, cutoff=0.82)
+                if close:
+                    slot, val = self.fuzzy_vocab[close[0]]
+                    filters[slot] = val
+                    last_step = i + 1
+                    in_correction = False
+                    in_late_constraint = False
 
             i += 1
 

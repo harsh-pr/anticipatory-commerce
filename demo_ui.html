@@ -23,7 +23,9 @@
   .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
   button { cursor: pointer; border: 1px solid var(--border); background: #1c2547; color: var(--text); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
   button:hover { border-color: var(--accent); }
+  button:disabled { opacity: 0.6; cursor: wait; }
   button.primary { background: var(--accent); color: #061224; font-weight: 600; border: none; }
+  button.secondary { background: #162a45; border-color: #2f5580; color: #bae6fd; font-weight: 600; }
   button.mic.active { background: var(--red); color: #fff; border: none; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   input[type=text] { flex: 1; min-width: 260px; background: #0d1428; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: var(--text); font-size: 14px; }
@@ -43,6 +45,9 @@
   .prod.won { border-color: var(--green); }
   .label { font-size: 12px; color: var(--muted); }
   .title { font-size: 15px; font-weight: 600; margin: 4px 0; }
+  .bench-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px; }
+  @media (max-width: 840px) { .bench-grid { grid-template-columns: repeat(2, 1fr); } }
+  .bench-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -53,10 +58,10 @@
       <div class="sub">Predicts shopping filters word-by-word, guards against corrections, and commits early with 0 wrong commits.</div>
     </div>
     <div class="metrics">
-      <div class="pill">Score <b>43.5</b> <span class="label">(base 20.0)</span></div>
-      <div class="pill">Accuracy <b>100%</b> <span class="label">(base 52.7%)</span></div>
-      <div class="pill">Wrong Commits <b>0</b></div>
-      <div class="pill">Wasted Searches <b>0.00</b></div>
+      <div class="pill">Score <b id="hdrScore">--</b> <span class="label" id="hdrBaseScore"></span></div>
+      <div class="pill">Accuracy <b id="hdrAcc">--</b> <span class="label" id="hdrBaseAcc"></span></div>
+      <div class="pill">Wrong Commits <b id="hdrWrong">--</b></div>
+      <div class="pill">Wasted Searches <b id="hdrWaste">--</b></div>
     </div>
   </header>
 
@@ -66,11 +71,22 @@
       <input id="query" type="text" value="hi, I want Loomsy navy blue casual sneakers within forty five hundred, size 7 if you have it" />
       <button class="primary" onclick="runStream()">Stream Words</button>
       <button class="mic" id="micBtn" onclick="toggleMic()">Speak (Voice)</button>
+      <button class="secondary" id="benchBtn" onclick="runBenchmark()">Run Benchmark</button>
       <label class="label">Max wasted searches:
         <input id="waste" type="range" min="0" max="4" value="0" oninput="document.getElementById('wasteVal').textContent=this.value" />
         <b id="wasteVal">0</b>
       </label>
     </div>
+    <div class="label" id="voiceStatus" style="margin-top:8px;">Voice ready (Whisper GPU with continuous browser fallback).</div>
+  </div>
+
+  <div class="card" id="benchCard" style="display:none;">
+    <div class="row" style="justify-content:space-between;">
+      <div class="label" id="benchHeader">Benchmark Results</div>
+      <div class="label" id="benchLatency"></div>
+    </div>
+    <div class="bench-grid" id="benchGrid"></div>
+    <div class="bench-tags" id="benchTags"></div>
   </div>
 
   <div class="grid">
@@ -105,7 +121,18 @@
 
 <script>
 let timer = null;
+let isListening = false;
+let userStopped = false;
 let recognition = null;
+let mediaStream = null;
+let audioCtx = null;
+let processorNode = null;
+let sourceNode = null;
+let pcmChunks = [];
+let pcmTotalSamples = 0;
+let transcribeTimer = null;
+let transcribeBusy = false;
+let lastTranscript = '';
 
 async function loadPresets() {
   const res = await fetch('/api/presets');
@@ -128,9 +155,62 @@ function renderSlots(filters) {
   }).join('');
 }
 
+async function runBenchmark(showCard = true) {
+  const btn = document.getElementById('benchBtn');
+  const card = document.getElementById('benchCard');
+  btn.disabled = true;
+  btn.textContent = 'Running...';
+  try {
+    const maxWaste = Number(document.getElementById('waste').value);
+    const res = await fetch('/api/benchmark', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({max_waste: maxWaste})
+    });
+    const d = await res.json();
+    if (!res.ok || d.error) {
+      if (showCard) alert('Benchmark error: ' + (d.error || res.statusText));
+      return;
+    }
+
+    document.getElementById('hdrScore').textContent = d.score.toFixed(1);
+    document.getElementById('hdrBaseScore').textContent = `(base ${d.baseline_score.toFixed(1)})`;
+    document.getElementById('hdrAcc').textContent = `${(d.accuracy * 100).toFixed(1)}%`;
+    document.getElementById('hdrBaseAcc').textContent = `(base ${(d.baseline_accuracy * 100).toFixed(1)}%)`;
+    document.getElementById('hdrWrong').textContent = d.wrong_commits;
+    document.getElementById('hdrWaste').textContent = d.wasted_per_req.toFixed(2);
+
+    if (!showCard) return;
+    card.style.display = 'block';
+    document.getElementById('benchHeader').textContent =
+      `Benchmark: ${d.data_dir}/${d.dataset} (${d.requests} requests, ${d.catalogue})`;
+    document.getElementById('benchLatency').textContent =
+      `Latency: ${d.latency_ms.toFixed(2)} ms/word (p95 ${d.p95_ms.toFixed(2)} ms)`;
+
+    const cards = [
+      ['SCORE', `${d.score.toFixed(1)} (base ${d.baseline_score.toFixed(1)})`],
+      ['ACCURACY', `${(d.accuracy * 100).toFixed(1)}%`],
+      ['WRONG COMMITS', `${d.wrong_commits}`],
+      ['EARLINESS', `${d.early_words} words (${d.early_pct}%)`],
+      ['SEARCHES / REQ', `${d.searches_per_req.toFixed(2)} (waste ${d.wasted_per_req.toFixed(2)})`],
+    ];
+    document.getElementById('benchGrid').innerHTML = cards.map(
+      ([k, v]) => `<div class="slot"><div class="k">${k}</div><div class="v">${v}</div></div>`
+    ).join('');
+
+    document.getElementById('benchTags').innerHTML = Object.entries(d.by_tag).map(
+      ([tag, t]) => `<div class="pill">${tag} (n=${t.n}): <b>${t.score.toFixed(1)}</b> <span class="label">acc ${(t.accuracy*100).toFixed(0)}% · wrong ${t.wrong_commits}</span></div>`
+    ).join('');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Run Benchmark';
+  }
+}
+
 async function runStream(instant = false) {
   if (timer) clearInterval(timer);
   const text = document.getElementById('query').value;
+  if (!text.trim()) return;
   const maxWaste = Number(document.getElementById('waste').value);
   const res = await fetch('/api/simulate', {
     method: 'POST',
@@ -190,38 +270,190 @@ async function runStream(instant = false) {
   }
 }
 
-function toggleMic() {
+function encodeWav16k(chunks, inputRate) {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const merged = new Float32Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.length;
+  }
+
+  const targetRate = 16000;
+  const ratio = inputRate / targetRate;
+  const outLen = Math.max(1, Math.floor(merged.length / ratio));
+  const pcm = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const sample = Math.max(-1, Math.min(1, merged[Math.floor(i * ratio)]));
+    pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+  }
+
+  const buf = new ArrayBuffer(44 + pcm.length * 2);
+  const view = new DataView(buf);
+  const writeStr = (pos, str) => { for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + pcm.length * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, pcm.length * 2, true);
+  new Int16Array(buf, 44).set(pcm);
+  return new Blob([buf], {type: 'audio/wav'});
+}
+
+async function flushWhisper() {
+  if (transcribeBusy || pcmChunks.length === 0 || !audioCtx) return;
+  transcribeBusy = true;
+  try {
+    const wavBlob = encodeWav16k(pcmChunks, audioCtx.sampleRate);
+    const res = await fetch('/api/transcribe', {
+      method: 'POST',
+      headers: {'Content-Type': 'audio/wav'},
+      body: wavBlob
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (res.status === 503 && isListening) {
+        // Fallback to continuous browser Web Speech API if faster-whisper is unavailable
+        stopWhisperCapture();
+        startContinuousWebSpeech();
+        return;
+      }
+      document.getElementById('voiceStatus').textContent = 'Voice error: ' + (data.error || res.statusText);
+      return;
+    }
+    document.getElementById('voiceStatus').textContent =
+      `Listening (${data.backend}, ${data.latency_ms} ms) — click Stop Listening when done.`;
+    if (data.text && data.text !== lastTranscript) {
+      lastTranscript = data.text;
+      document.getElementById('query').value = data.text;
+      runStream(true);
+    }
+  } finally {
+    transcribeBusy = false;
+  }
+}
+
+function stopWhisperCapture() {
+  if (transcribeTimer) { clearInterval(transcribeTimer); transcribeTimer = null; }
+  if (processorNode) { processorNode.disconnect(); processorNode = null; }
+  if (sourceNode) { sourceNode.disconnect(); sourceNode = null; }
+  if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+}
+
+function startContinuousWebSpeech() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { alert('Web Speech API requires Chrome or Edge.'); return; }
-  const btn = document.getElementById('micBtn');
-  if (recognition) {
-    recognition.stop();
-    recognition = null;
-    btn.classList.remove('active');
-    btn.textContent = 'Speak (Voice)';
+  if (!SR) {
+    alert('Mic capture unavailable and Web Speech API requires Chrome or Edge.');
+    resetMicButton();
     return;
   }
+  let finalText = '';
   recognition = new SR();
   recognition.lang = 'en-IN';
   recognition.interimResults = true;
-  recognition.continuous = false;
-  btn.classList.add('active');
-  btn.textContent = 'Listening... (Stop)';
+  recognition.continuous = true;
+  document.getElementById('voiceStatus').textContent = 'Listening (Browser Web Speech) — click Stop Listening when done.';
   recognition.onresult = (e) => {
-    const transcript = Array.from(e.results).map(r => r[0].transcript).join(' ');
-    document.getElementById('query').value = transcript;
-    runStream(true);
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) finalText += (finalText ? ' ' : '') + t.trim();
+      else interim += t;
+    }
+    const combined = (finalText + (interim ? ' ' + interim.trim() : '')).trim();
+    if (combined) {
+      document.getElementById('query').value = combined;
+      runStream(true);
+    }
   };
   recognition.onend = () => {
-    recognition = null;
-    btn.classList.remove('active');
-    btn.textContent = 'Speak (Voice)';
+    if (!userStopped && isListening) {
+      try { recognition.start(); } catch (_) {}
+    } else {
+      recognition = null;
+      resetMicButton();
+    }
   };
   recognition.start();
 }
 
+function resetMicButton() {
+  isListening = false;
+  const btn = document.getElementById('micBtn');
+  btn.classList.remove('active');
+  btn.textContent = 'Speak (Voice)';
+  document.getElementById('voiceStatus').textContent = 'Voice stopped.';
+}
+
+async function toggleMic() {
+  const btn = document.getElementById('micBtn');
+  if (isListening) {
+    userStopped = true;
+    isListening = false;
+    btn.disabled = true;
+    btn.textContent = 'Finalizing...';
+    if (recognition) {
+      recognition.stop();
+    } else {
+      if (transcribeTimer) { clearInterval(transcribeTimer); transcribeTimer = null; }
+      while (transcribeBusy) await new Promise(r => setTimeout(r, 50));
+      await flushWhisper();
+      stopWhisperCapture();
+      resetMicButton();
+    }
+    btn.disabled = false;
+    return;
+  }
+
+  userStopped = false;
+  isListening = true;
+  lastTranscript = '';
+  pcmChunks = [];
+  pcmTotalSamples = 0;
+  btn.classList.add('active');
+  btn.textContent = 'Stop Listening';
+
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({audio: true});
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+      processorNode = audioCtx.createScriptProcessor(4096, 1, 1);
+      const maxSamples = audioCtx.sampleRate * 20;
+      processorNode.onaudioprocess = (e) => {
+        if (!isListening) return;
+        const buf = new Float32Array(e.inputBuffer.getChannelData(0));
+        pcmChunks.push(buf);
+        pcmTotalSamples += buf.length;
+        while (pcmTotalSamples > maxSamples && pcmChunks.length > 1) {
+          pcmTotalSamples -= pcmChunks.shift().length;
+        }
+      };
+      sourceNode.connect(processorNode);
+      processorNode.connect(audioCtx.destination);
+      document.getElementById('voiceStatus').textContent = 'Listening (Whisper GPU)... speak anytime; click Stop Listening to stop.';
+      transcribeTimer = setInterval(flushWhisper, 1600);
+      return;
+    } catch (_) {
+      stopWhisperCapture();
+    }
+  }
+  startContinuousWebSpeech();
+}
+
 loadPresets();
 renderSlots({});
+runBenchmark(false);
 </script>
 </body>
 </html>

@@ -249,6 +249,7 @@ SIZE_SYNONYMS: Dict[str, str] = {
     "x-small": "XS",
     "x small": "XS",
     "extra small": "XS",
+    "extra-small": "XS",
     "s": "S",
     "small": "S",
     "chhota": "S",
@@ -261,11 +262,13 @@ SIZE_SYNONYMS: Dict[str, str] = {
     "x-large": "XL",
     "x large": "XL",
     "extra large": "XL",
+    "extra-large": "XL",
     "xxl": "XXL",
     "2xl": "XXL",
     "xx-large": "XXL",
     "xx large": "XXL",
     "double xl": "XXL",
+    "double-xl": "XXL",
     "double extra large": "XXL",
 }
 
@@ -324,7 +327,7 @@ BUDGET_POST_CUES = {"tak", "rupees", "rs"}
 BUDGET_POST_PHRASES = {("ke", "andar"), ("se", "kam"), ("se", "neeche")}
 
 CORRECTION_SINGLE = {
-    "oops", "sorry", "actually", "wait", "nahi", "nah", "nope", "matlab", "rather",
+    "oops", "sorry", "actually", "wait", "nahi", "nah", "nope", "matlab", "rather", "cancel",
 }
 CORRECTION_PHRASES = {
     ("no", "no"),
@@ -336,6 +339,8 @@ CORRECTION_PHRASES = {
     ("change", "it"),
     ("or", "rather"),
     ("scratch", "that"),
+    ("scratch", "it"),
+    ("cancel", "that"),
     ("wait", "no"),
 }
 
@@ -396,8 +401,9 @@ def parse_number_phrase(tokens: List[str], start: int) -> Optional[Tuple[int, in
         return None
     tok = tokens[start]
 
-    # Currency-prefixed or plain digits / 'k' shorthand
-    stripped = re.sub(r"^(?:rs\.?|inr|₹|\$)", "", tok).replace(",", "")
+    # Currency-prefixed/suffixed or plain digits / 'k' shorthand
+    stripped = re.sub(r"^(?:rs\.?|inr|₹|\$)", "", tok)
+    stripped = re.sub(r"(?:rs\.?|inr)$", "", stripped).replace(",", "")
     m_k = re.fullmatch(r"(\d+(?:\.\d+)?)k", stripped)
     if m_k:
         return int(round(float(m_k.group(1)) * 1000)), start + 1
@@ -623,7 +629,12 @@ class StreamingNLU:
                 nxt1 = toks[end_i] if end_i < n else ""
                 nxt2 = tuple(toks[end_i : end_i + 2]) if end_i + 2 <= n else ()
 
-                has_currency = bool(re.match(r"^(?:rs\.?|inr|₹|\$)", raws[i].lstrip().lower())) or prev1 in {"rs", "rupees", "inr"}
+                raw_low = raws[i].lstrip().lower()
+                has_currency = (
+                    bool(re.match(r"^(?:rs\.?|inr|₹|\$)", raw_low))
+                    or bool(re.search(r"\d(?:rs\.?|inr)$", toks[i]))
+                    or prev1 in {"rs", "rupees", "inr"}
+                )
                 has_k = bool(re.fullmatch(r"\d+(?:\.\d+)?k", toks[i].lstrip("₹$").replace(",", "")))
                 has_budget_pre = (
                     prev1 in BUDGET_PRE_CUES

@@ -6,3 +6,5 @@ Thumbs.db
 outputs/*.mp4
 outputs/*.pdf
 SUBMISSION_ABSTRACT.md
+data/round2/*.jsonl
+data/round2/*.csv

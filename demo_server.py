@@ -7,8 +7,10 @@ Run:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import io
 import json
+import os
 import statistics
 import threading
 import time
@@ -98,22 +100,44 @@ def _build_whisper_prompt(cat_by_id: dict) -> str:
     )
 
 
-def _get_whisper_model():
+def _ensure_cuda_dlls() -> None:
+    """Register PyTorch's bundled CUDA DLL folder (e.g. cublas64_12.dll) on Windows."""
+    spec = importlib.util.find_spec("torch")
+    if not spec or not spec.origin:
+        return
+    torch_lib = Path(spec.origin).resolve().parent / "lib"
+    if not torch_lib.is_dir():
+        return
+    lib_str = str(torch_lib)
+    if lib_str not in os.environ.get("PATH", ""):
+        os.environ["PATH"] = lib_str + os.pathsep + os.environ.get("PATH", "")
+    if hasattr(os, "add_dll_directory"):
+        try:
+            os.add_dll_directory(lib_str)
+        except OSError:
+            pass
+
+
+def _get_whisper_model(force_cpu: bool = False):
     global _whisper_model, _whisper_backend
-    if _whisper_model is not None:
+    if _whisper_model is not None and not force_cpu:
         return _whisper_model, _whisper_backend
 
     with _whisper_lock:
-        if _whisper_model is not None:
+        if _whisper_model is not None and not force_cpu:
             return _whisper_model, _whisper_backend
+        _ensure_cuda_dlls()
         from faster_whisper import WhisperModel
 
-        try:
-            _whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device="cuda", compute_type="float16")
-            _whisper_backend = f"faster-whisper ({WHISPER_MODEL_SIZE}, cuda/float16)"
-        except Exception:
-            _whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type="int8")
-            _whisper_backend = f"faster-whisper ({WHISPER_MODEL_SIZE}, cpu/int8)"
+        if not force_cpu:
+            try:
+                _whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device="cuda", compute_type="float16")
+                _whisper_backend = f"faster-whisper ({WHISPER_MODEL_SIZE}, cuda/float16)"
+                return _whisper_model, _whisper_backend
+            except Exception:
+                pass
+        _whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type="int8")
+        _whisper_backend = f"faster-whisper ({WHISPER_MODEL_SIZE}, cpu/int8)"
     return _whisper_model, _whisper_backend
 
 
@@ -141,14 +165,20 @@ def transcribe_wav(wav_bytes: bytes) -> dict:
     if len(audio) < 1600:
         return {"text": "", "backend": backend, "latency_ms": 0.0}
 
-    segments, _ = model.transcribe(
-        audio,
-        language="en",
-        beam_size=1,
-        vad_filter=True,
-        initial_prompt=_build_whisper_prompt(cat_by_id),
-    )
-    text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+    prompt = _build_whisper_prompt(cat_by_id)
+    try:
+        segments, _ = model.transcribe(
+            audio, language="en", beam_size=1, vad_filter=True, initial_prompt=prompt
+        )
+        text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+    except RuntimeError:
+        # Runtime CUDA DLL error -> switch cleanly to CPU int8
+        model, backend = _get_whisper_model(force_cpu=True)
+        segments, _ = model.transcribe(
+            audio, language="en", beam_size=1, vad_filter=True, initial_prompt=prompt
+        )
+        text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+
     return {
         "text": text,
         "backend": backend,
@@ -347,6 +377,8 @@ def main() -> None:
         return
 
     server = ThreadingHTTPServer((args.host, args.port), DemoHandler)
+    # Warm Whisper in the background so the first mic click doesn't wait for GPU load
+    threading.Thread(target=lambda: _get_whisper_model(), daemon=True).start()
     print(f"Anticipatory Commerce Demo running at http://{args.host}:{args.port}  (DATA_DIR={DATA_DIR})")
     try:
         server.serve_forever()

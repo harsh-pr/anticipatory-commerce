@@ -312,17 +312,19 @@ function encodeWav16k(chunks, inputRate) {
 async function flushWhisper() {
   if (transcribeBusy || pcmChunks.length === 0 || !audioCtx) return;
   transcribeBusy = true;
+  const ctrl = new AbortController();
+  const timerId = setTimeout(() => ctrl.abort(), 12000);
   try {
     const wavBlob = encodeWav16k(pcmChunks, audioCtx.sampleRate);
     const res = await fetch('/api/transcribe', {
       method: 'POST',
       headers: {'Content-Type': 'audio/wav'},
-      body: wavBlob
+      body: wavBlob,
+      signal: ctrl.signal
     });
     const data = await res.json();
     if (!res.ok) {
       if (res.status === 503 && isListening) {
-        // Fallback to continuous browser Web Speech API if faster-whisper is unavailable
         stopWhisperCapture();
         startContinuousWebSpeech();
         return;
@@ -337,7 +339,10 @@ async function flushWhisper() {
       document.getElementById('query').value = data.text;
       runStream(true);
     }
+  } catch (err) {
+    document.getElementById('voiceStatus').textContent = 'Voice error: ' + (err.name === 'AbortError' ? 'transcription timed out' : err.message);
   } finally {
+    clearTimeout(timerId);
     transcribeBusy = false;
   }
 }
@@ -402,16 +407,24 @@ async function toggleMic() {
     isListening = false;
     btn.disabled = true;
     btn.textContent = 'Finalizing...';
-    if (recognition) {
-      recognition.stop();
-    } else {
-      if (transcribeTimer) { clearInterval(transcribeTimer); transcribeTimer = null; }
-      while (transcribeBusy) await new Promise(r => setTimeout(r, 50));
-      await flushWhisper();
-      stopWhisperCapture();
-      resetMicButton();
+    try {
+      if (recognition) {
+        recognition.stop();
+      } else {
+        if (transcribeTimer) { clearInterval(transcribeTimer); transcribeTimer = null; }
+        const waitStart = Date.now();
+        while (transcribeBusy && Date.now() - waitStart < 8000) {
+          await new Promise(r => setTimeout(r, 50));
+        }
+        await flushWhisper();
+      }
+    } finally {
+      if (!recognition) {
+        stopWhisperCapture();
+        resetMicButton();
+      }
+      btn.disabled = false;
     }
-    btn.disabled = false;
     return;
   }
 

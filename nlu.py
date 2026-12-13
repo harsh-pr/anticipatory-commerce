@@ -29,9 +29,12 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     "trainers": "running shoes",
     "daudne wale joote": "running shoes",
     "running joote": "running shoes",
+    "जूते": "running shoes",
     # sneakers
     "sneakers": "sneakers",
     "sneaker": "sneakers",
+    "sneekers": "sneakers",
+    "snkrs": "sneakers",
     "casual shoes": "sneakers",
     "casual shoe": "sneakers",
     "casual sneakers": "sneakers",
@@ -47,6 +50,7 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     # sandals
     "sandals": "sandals",
     "sandal": "sandals",
+    "sndl": "sandals",
     "slides": "sandals",
     "slide": "sandals",
     "sliders": "sandals",
@@ -58,13 +62,16 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     "flip flops": "sandals",
     "flip flop": "sandals",
     "flip-flops": "sandals",
+    "flipflops": "sandals",
     "chappal": "sandals",
     "chappals": "sandals",
+    "चप्पल": "sandals",
     # t-shirts
     "t-shirts": "t-shirts",
     "t-shirt": "t-shirts",
     "tshirts": "t-shirts",
     "tshirt": "t-shirts",
+    "tshrt": "t-shirts",
     "t shirts": "t-shirts",
     "t shirt": "t-shirts",
     "tees": "t-shirts",
@@ -74,9 +81,11 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     "round neck": "t-shirts",
     "crew neck": "t-shirts",
     "polo": "t-shirts",
+    "टीशर्ट": "t-shirts",
     # shirts
     "shirts": "shirts",
     "shirt": "shirts",
+    "shrt": "shirts",
     "casual shirt": "shirts",
     "casual shirts": "shirts",
     "formal shirt": "shirts",
@@ -84,12 +93,18 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     "button down": "shirts",
     "button-down": "shirts",
     "kameez": "shirts",
+    "kamees": "shirts",
+    "शर्ट": "shirts",
     # jeans
     "jeans": "jeans",
     "jean": "jeans",
+    "jeen": "jeans",
+    "jeens": "jeans",
+    "jens": "jeans",
     "pair of jeans": "jeans",
     "denims": "jeans",
     "denim": "jeans",
+    "जींस": "jeans",
     # dresses
     "dresses": "dresses",
     "dress": "dresses",
@@ -101,40 +116,58 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     # kurtas
     "kurtas": "kurtas",
     "kurta": "kurtas",
+    "kurtha": "kurtas",
     "kurti": "kurtas",
+    "kurthi": "kurtas",
     "kurtis": "kurtas",
+    "tunic": "kurtas",
+    "कुर्ता": "kurtas",
+    "कुर्ती": "kurtas",
     # hoodies
     "hoodies": "hoodies",
     "hoodie": "hoodies",
     "hoody": "hoodies",
+    "huddi": "hoodies",
+    "hudi": "hoodies",
+    "pullover": "hoodies",
     "hooded sweatshirt": "hoodies",
     "hooded sweatshirts": "hoodies",
     "sweatshirt": "hoodies",
     "sweatshirts": "hoodies",
+    "हुडी": "hoodies",
     # jackets
     "jackets": "jackets",
     "jacket": "jackets",
+    "jckt": "jackets",
+    "jaket": "jackets",
     "windcheater": "jackets",
     "windbreaker": "jackets",
     "puffer": "jackets",
     "bomber": "jackets",
     "parka": "jackets",
     "coat": "jackets",
+    "जैकेट": "jackets",
     # track pants
     "track pants": "track pants",
     "track pant": "track pants",
     "trackpants": "track pants",
     "trackpant": "track pants",
+    "tracksuit": "track pants",
     "joggers": "track pants",
     "jogger": "track pants",
     "sweatpants": "track pants",
     "sweat pants": "track pants",
     "track trousers": "track pants",
+    "trousers": "track pants",
+    "pyjama": "track pants",
+    "pajama": "track pants",
+    "cargo": "track pants",
     "lower": "track pants",
     "lowers": "track pants",
     # backpacks
     "backpacks": "backpacks",
     "backpack": "backpacks",
+    "bckpck": "backpacks",
     "bag pack": "backpacks",
     "bag packs": "backpacks",
     "bagpack": "backpacks",
@@ -144,6 +177,7 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     "daypack": "backpacks",
     "school bag": "backpacks",
     "laptop bag": "backpacks",
+    "बैग": "backpacks",
     # caps
     "caps": "caps",
     "cap": "caps",
@@ -151,6 +185,7 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     "hat": "caps",
     "hats": "caps",
     "topi": "caps",
+    "टोपी": "caps",
     # headphones
     "headphones": "headphones",
     "headphone": "headphones",
@@ -161,20 +196,25 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     # watches
     "watches": "watches",
     "watch": "watches",
+    "watc": "watches",
     "wrist watch": "watches",
     "wrist watches": "watches",
     "wristwatch": "watches",
     "wristwatches": "watches",
     "timepiece": "watches",
     "ghadi": "watches",
+    "घड़ी": "watches",
     # wallets
     "wallets": "wallets",
     "wallet": "wallets",
+    "walet": "wallets",
     "billfold": "wallets",
     "cardholder": "wallets",
     "card holder": "wallets",
     "purse": "wallets",
     "batua": "wallets",
+    "बटुआ": "wallets",
+    "पर्स": "wallets",
 }
 
 COLOUR_SYNONYMS: Dict[str, str] = {
@@ -186,16 +226,24 @@ COLOUR_SYNONYMS: Dict[str, str] = {
     "sand": "beige",
     "ivory": "beige",
     "black": "black",
+    "blak": "black",
     "kaala": "black",
     "kala": "black",
     "kaale": "black",
     "kali": "black",
+    "काला": "black",
+    "काले": "black",
+    "काली": "black",
     "charcoal": "black",
     "blue": "blue",
+    "blu": "blue",
     "neela": "blue",
     "nila": "blue",
     "neele": "blue",
     "nili": "blue",
+    "नीला": "blue",
+    "नीले": "blue",
+    "नीली": "blue",
     "aasmani": "blue",
     "sky blue": "blue",
     "royal blue": "blue",
@@ -206,6 +254,8 @@ COLOUR_SYNONYMS: Dict[str, str] = {
     "bhoora": "brown",
     "bhure": "brown",
     "bhoori": "brown",
+    "भूरा": "brown",
+    "भूरी": "brown",
     "chocolate": "brown",
     "coffee": "brown",
     "gold": "gold",
@@ -213,16 +263,23 @@ COLOUR_SYNONYMS: Dict[str, str] = {
     "sunehra": "gold",
     "sunehri": "gold",
     "green": "green",
+    "grn": "green",
+    "gren": "green",
     "hara": "green",
     "hari": "green",
     "hare": "green",
+    "हरा": "green",
+    "हरे": "green",
+    "हरी": "green",
     "emerald": "green",
     "mint": "green",
     "grey": "grey",
     "gray": "grey",
+    "gry": "grey",
     "slate": "grey",
     "ash": "grey",
     "maroon": "maroon",
+    "mrn": "maroon",
     "burgundy": "maroon",
     "wine": "maroon",
     "mehroon": "maroon",
@@ -235,13 +292,16 @@ COLOUR_SYNONYMS: Dict[str, str] = {
     "army green": "olive",
     "military green": "olive",
     "pink": "pink",
+    "pnk": "pink",
     "gulabi": "pink",
     "gulaabi": "pink",
+    "गुलाबी": "pink",
     "rose": "pink",
     "magenta": "pink",
     "red": "red",
     "laal": "red",
     "lal": "red",
+    "लाल": "red",
     "crimson": "red",
     "scarlet": "red",
     "silver": "silver",
@@ -250,12 +310,18 @@ COLOUR_SYNONYMS: Dict[str, str] = {
     "camel": "tan",
     "caramel": "tan",
     "white": "white",
+    "wite": "white",
+    "whte": "white",
     "safed": "white",
     "saphed": "white",
+    "सफेद": "white",
+    "सफ़ेद": "white",
     "yellow": "yellow",
     "peela": "yellow",
     "pila": "yellow",
     "peeli": "yellow",
+    "पीला": "yellow",
+    "पीली": "yellow",
     "mustard": "yellow",
 }
 
@@ -308,8 +374,8 @@ TENS_WORDS: Dict[str, int] = {
 }
 
 SCALE_WORDS: Dict[str, int] = {
-    "hundred": 100, "sau": 100, "so": 100,
-    "thousand": 1000, "hazaar": 1000, "hazar": 1000, "hajaar": 1000,
+    "hundred": 100, "sau": 100, "so": 100, "सौ": 100,
+    "thousand": 1000, "hazaar": 1000, "hazar": 1000, "hajaar": 1000, "हज़ार": 1000, "हजार": 1000,
 }
 
 FRACTION_PREFIXES: Dict[str, float] = {
@@ -340,12 +406,13 @@ BUDGET_PRE_PHRASES = {
     ("at", "most"),
     ("max", "of"),
 }
-BUDGET_POST_CUES = {"tak", "rupees", "rs"}
+BUDGET_POST_CUES = {"tak", "rupees", "rs", "तक"}
 BUDGET_POST_PHRASES = {("ke", "andar"), ("se", "kam"), ("se", "neeche")}
 
 CORRECTION_SINGLE = {
     "oops", "sorry", "actually", "wait", "nahi", "nahin", "nah", "nope", "nai",
     "matlab", "rather", "cancel", "instead", "balki", "badal", "badlo", "rephrase", "forget",
+    "नहीं",
 }
 CORRECTION_PHRASES = {
     ("no", "no"),
@@ -409,7 +476,9 @@ CLOSING_PREFIXES: List[Tuple[str, ...]] = [
     ("thanks",),
     ("thank",),
     ("chahiye",),
+    ("चाहिए",),
     ("milega",),
+    ("मिलेगा",),
     ("batao",),
     ("dikhao",),
     ("hai", "kya"),
@@ -421,7 +490,7 @@ CORRECTION_OPENERS = {
     "matlab", "nahi", "nahin", "rather", "mean", "meant", "oh", "hmm", "um",
     "uh", "err", "well", "instead", "not", "galti", "rehne", "scratch",
     "cancel", "switch", "nah", "nope", "nai", "balki", "badal", "badlo",
-    "forget", "rephrase",
+    "forget", "rephrase", "नहीं",
 }
 
 # Post-slot suffixes that belong to the just-parsed value ("size 8 UK", "800 rupees", "M size")
@@ -458,7 +527,17 @@ def clean_token(raw: str) -> str:
     """Normalize a surface word for matching while preserving currency/k-suffix/decimals."""
     s = raw.strip().lower()
     s = s.strip(",.!?;:\"'()[]{}")
+    if s.endswith("/-"):
+        s = s[:-2]
     return s
+
+
+GLUED_SIZE_RE = re.compile(
+    r"^(?:(?:uk|size|waist)[-_]?(\d{1,2})|size[-_]?(xs|s|m|l|xl|xxl|2xl|small|medium|large)|(xs|s|m|l|xl|xxl|2xl)[-_]?sized?)$"
+)
+GLUED_BUDGET_RE = re.compile(
+    r"^(?:under|below|within|max|upto)[-_]?(?:rs\.?|inr|₹|\$)?([\d,]+(?:\.\d+)?)(k?)$"
+)
 
 
 def parse_number_phrase(tokens: List[str], start: int) -> Optional[Tuple[int, int]]:
@@ -742,6 +821,38 @@ class StreamingNLU:
                     break
             if matched_phrase:
                 continue
+
+            # Glued size/budget tokens ("uk9", "size-xl", "xl-size", "under2k", "below1500")
+            if "-" in t or "_" in t or any(ch.isdigit() for ch in t):
+                m_gsz = GLUED_SIZE_RE.fullmatch(t)
+                if m_gsz:
+                    raw_sz = m_gsz.group(1) or m_gsz.group(2) or m_gsz.group(3)
+                    canon_sz = SIZE_SYNONYMS.get(raw_sz, raw_sz.upper() if raw_sz in {"xs", "s", "m", "l", "xl", "xxl", "2xl"} else None)
+                    if canon_sz is None and raw_sz in ALL_NUMERIC_SIZES:
+                        canon_sz = raw_sz
+                    if canon_sz:
+                        filters["size"] = canon_sz
+                        last_step = i + 1
+                        in_correction = False
+                        in_late_constraint = False
+                        if seen_twist:
+                            twist_done = True
+                        had_budget_update_at_end = False
+                        i += 1
+                        continue
+
+                m_gbd = GLUED_BUDGET_RE.fullmatch(t)
+                if m_gbd:
+                    num_val = float(m_gbd.group(1).replace(",", "")) * (1000.0 if m_gbd.group(2) == "k" else 1.0)
+                    filters["max_price"] = int(round(num_val))
+                    last_step = i + 1
+                    in_correction = False
+                    in_late_constraint = False
+                    if seen_twist:
+                        twist_done = True
+                    had_budget_update_at_end = False
+                    i += 1
+                    continue
 
             num_res = parse_number_phrase(toks, i)
             if num_res is not None:

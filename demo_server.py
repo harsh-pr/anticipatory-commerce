@@ -126,6 +126,68 @@ def _sync_catalogue() -> tuple[Path, dict]:
     return cat_path, {row["product_id"]: row for row in rows}
 
 
+def _size_sort_key(size_val: str) -> tuple[int, int, str]:
+    s = size_val.strip()
+    if s.isdigit():
+        return (0, int(s), s)
+    order = {"XXS": 0, "XS": 1, "S": 2, "M": 3, "L": 4, "XL": 5, "XXL": 6, "XXXL": 7}
+    upper = s.upper()
+    if upper in order:
+        return (1, order[upper], upper)
+    return (2, 0, upper)
+
+
+def get_catalogue_payload() -> dict:
+    """Return active dataset rows and distinct facet values for the UI browser."""
+    cat_path, cat_by_id = _sync_catalogue()
+    items = []
+    categories, brands, colours, sizes = set(), set(), set(), set()
+    prices = []
+    for row in cat_by_id.values():
+        cat = str(row.get("category") or "").strip()
+        brand = str(row.get("brand") or "").strip()
+        colour = str(row.get("colour") or "").strip()
+        size = str(row.get("size") or "").strip()
+        price_raw = str(row.get("price") or "").strip()
+        try:
+            price = int(float(price_raw)) if price_raw else None
+        except ValueError:
+            price = None
+        if cat:
+            categories.add(cat)
+        if brand:
+            brands.add(brand)
+        if colour:
+            colours.add(colour)
+        if size:
+            sizes.add(size)
+        if price is not None:
+            prices.append(price)
+        items.append({
+            "product_id": str(row.get("product_id") or "").strip(),
+            "title": str(row.get("title") or "").strip(),
+            "brand": brand,
+            "category": cat,
+            "colour": colour,
+            "size": size,
+            "price": price,
+            "description": str(row.get("description") or "").strip(),
+        })
+    return {
+        "data_dir": cat_path.parent.name,
+        "count": len(items),
+        "facets": {
+            "categories": sorted(categories, key=str.lower),
+            "brands": sorted(brands, key=str.lower),
+            "colours": sorted(colours, key=str.lower),
+            "sizes": sorted(sizes, key=_size_sort_key),
+            "min_price": min(prices) if prices else None,
+            "max_price": max(prices) if prices else None,
+        },
+        "items": items,
+    }
+
+
 def _build_whisper_prompt(cat_by_id: dict) -> str:
     brands = sorted({r["brand"] for r in cat_by_id.values() if r.get("brand")})
     cats = sorted({r["category"] for r in cat_by_id.values() if r.get("category")})
@@ -253,6 +315,7 @@ def simulate_stream(text: str, max_waste: int = 0) -> dict:
                 "word": word,
                 "filters": out.get("filters", {}),
                 "confidence": out.get("confidence", 0.0),
+                "reason": out.get("reason", ""),
                 "commit": commit_id,
                 "commit_product": cat_by_id.get(commit_id) if commit_id else None,
                 "searches_so_far": tools.searches,
@@ -269,10 +332,12 @@ def simulate_stream(text: str, max_waste: int = 0) -> dict:
         "agent": {
             "final_id": final_id,
             "final_product": cat_by_id.get(final_id),
+            "final_filters": dict(agent.state.filters),
             "committed_step": committed_step,
             "early_words": (len(words) - committed_step) if committed_step else 0,
             "searches": tools.searches,
             "wasted": max(0, tools.searches - 1),
+            "tier2_used": agent.tier2_used,
         },
         "baseline": {
             "final_id": base_final,
@@ -348,10 +413,14 @@ class DemoHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path == "/api/presets":
+        route = self.path.split("?", 1)[0]
+        if route == "/api/presets":
             self._send_json({"presets": _build_presets()})
             return
-        if self.path in ("/", "/index.html"):
+        if route == "/api/catalogue":
+            self._send_json(get_catalogue_payload())
+            return
+        if route in ("/", "/index.html"):
             html = (HERE / "demo_ui.html").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")

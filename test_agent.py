@@ -95,6 +95,43 @@ class TestStreamingNLUAndAgent(unittest.TestCase):
             self.assertEqual(final, "P0678")
             self.assertLessEqual(tools.searches, 1 + limit)
 
+    def test_glued_tokens_and_devanagari(self):
+        st = self._parse("black running shoes Strydo uk9 under2k please")
+        self.assertEqual(st.filters["category"], "running shoes")
+        self.assertEqual(st.filters["size"], "9")
+        self.assertEqual(st.filters["max_price"], 2000)
+
+        st2 = self._parse("काला कुर्ता size-L 1500/- तक चाहिए")
+        self.assertEqual(st2.filters["colour"], "black")
+        self.assertEqual(st2.filters["category"], "kurtas")
+        self.assertEqual(st2.filters["size"], "L")
+        self.assertEqual(st2.filters["max_price"], 1500)
+        self.assertTrue(st2.in_closing)
+
+    def test_tier2_semantic_fallback_and_decision_reason(self):
+        tools = Tools()
+        agent = Agent(tools)
+        agent.start("tier2-test")
+        for w in "water-friendly monsoon footwear size 9 black under 1000".split():
+            out = agent.observe(w)
+            self.assertIn("reason", out)
+            self.assertNotIn("commit", out)  # never early-commit on missing Tier-1 category
+        fin = agent.finish()
+        self.assertEqual(fin, "P0170")
+        self.assertTrue(agent.tier2_used)
+        self.assertEqual(agent.state.filters["category"], "sandals")
+
+    def test_graceful_fallback_without_minilm_files(self):
+        tools = Tools()
+        agent = Agent(tools)
+        agent.semantic._load_failed = True
+        agent.start("no-model")
+        for w in "show me black Urbanyx sandals size 9 below 800 for travel".split():
+            out = agent.observe(w)
+        self.assertIn("reason", out)
+        self.assertEqual(agent.finish(), "P0170")
+        self.assertFalse(agent.tier2_used)
+
 
 if __name__ == "__main__":
     unittest.main()

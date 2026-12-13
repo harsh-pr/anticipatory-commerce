@@ -12,6 +12,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from nlu import ParseState, StreamingNLU, clean_token
 from search import CATALOGUE_PATH
+from semantic_fallback import MiniLMSemanticFallback
 
 SIZELESS_CATEGORIES_DEFAULT: Set[str] = {"backpacks", "caps", "headphones", "watches", "wallets"}
 
@@ -71,6 +72,7 @@ class Agent:
             self.sizeless_categories = set(SIZELESS_CATEGORIES_DEFAULT)
 
         self.nlu = StreamingNLU(brands=brands, categories=categories, colours=colours)
+        self.semantic = MiniLMSemanticFallback(catalogue_path=catalogue_path)
         self.state: Optional[ParseState] = None
 
     def start(self, request_id: str) -> None:
@@ -84,6 +86,7 @@ class Agent:
         self.shelf_hits: List[dict] = []
         self.shelf_complete: bool = False
         self.committed_id: Optional[str] = None
+        self.tier2_used: bool = False
         self.unique_since_step: Optional[int] = None
         self.unique_candidate_id: Optional[str] = None
 
@@ -233,49 +236,57 @@ class Agent:
 
     def _compute_confidence(self, active: Dict[str, object], hits: List[dict]) -> float:
         """Rule-gated confidence score that committing hits[0] now will hold."""
+        conf, _ = self._compute_confidence_with_reason(active, hits)
+        return conf
+
+    def _compute_confidence_with_reason(
+        self, active: Dict[str, object], hits: List[dict]
+    ) -> Tuple[float, str]:
+        """Return (confidence, short UI explanation) for the current prefix state."""
+        raw_last = self.state.raw_words[-1].rstrip() if self.state.raw_words else ""
+        ends_pause = raw_last.endswith((".", ",", ";", ":"))
+
+        if self.state.in_correction:
+            return (0.15 if hits else 0.0), "Paused: correction in progress"
+        if self.state.in_late_constraint:
+            return (0.15 if hits else 0.0), "Paused: late constraint arriving"
+        if self.state.pending_number:
+            return (0.15 if hits else 0.0), "Paused: bare number lookahead"
+        if self.state.open_phrase:
+            return (0.15 if hits else 0.0), "Paused: open number/modifier phrase"
         if not hits:
-            return 0.0
-        if (
-            self.state.in_correction
-            or self.state.pending_number
-            or self.state.in_late_constraint
-            or self.state.open_phrase
-            or self.state.trailing_blocker
-        ):
-            return 0.15
+            return 0.0, "Gathering filters"
+        if self.state.trailing_blocker:
+            msg = "Paused: clause boundary" if ends_pause else "Paused: filter cue / opener"
+            return 0.15, msg
 
         n_hits = len(hits)
         if n_hits > 1:
             # Ambiguous product set — unsafe to commit
-            return max(0.05, 0.55 / n_hits)
+            return max(0.05, 0.55 / n_hits), f"Held: {n_hits} models match (needs price/filter)"
 
         # n_hits == 1: unique candidate in the remote catalogue!
-        # Risk comes solely from a potential upcoming mid/late correction.
-        raw_last = self.state.raw_words[-1].rstrip()
-        ends_pause = raw_last.endswith((".", ",", ";", ":"))
         steps_since_update = self.word_idx - self.state.last_update_step
 
         if (self.state.in_closing or self.state.in_tail) and not ends_pause:
-            # Shopper has moved into occasion/recipient/politeness tail
-            return 0.99
+            return 0.99, "Closing tail detected (safe commit)"
 
         if self.commit_mode == "closing_only":
-            return 0.78
+            return 0.78, "Held: waiting for closing cue"
 
         if self.state.twist_done and not ends_pause:
-            # A correction or late constraint just resolved and pinned a unique SKU
-            return 0.96
+            return 0.96, "Twist resolved (safe commit)"
 
         if self.commit_mode == "aggressive":
             if ends_pause:
-                return 0.70
+                return 0.70, "Paused: clause boundary"
             if steps_since_update >= 1:
-                return 0.94
-            return 0.85
+                return 0.94, "Aggressive commit"
+            return 0.85, "Held: just updated slot"
 
         # Default "safe" mode:
         if ends_pause:
-            return 0.82
+            return 0.82, "Paused: clause boundary"
 
         cat = active.get("category")
         is_sizeless = cat in self.sizeless_categories
@@ -289,10 +300,10 @@ class Agent:
         if self.unique_since_step is not None:
             stable_for = self.word_idx - self.unique_since_step
             if stable_for >= 2 and all_cat_filled and steps_since_update >= 1:
-                return 0.93
+                return 0.93, "Stable unique SKU"
             if stable_for >= 3 and steps_since_update >= 1:
-                return 0.92
-        return 0.80
+                return 0.92, "Stable unique SKU"
+        return 0.80, "Held: 1 SKU matched (waiting for tail)"
 
     def observe(self, word: str) -> Optional[dict]:
         self.word_idx += 1
@@ -313,11 +324,12 @@ class Agent:
             self.unique_candidate_id = None
             self.unique_since_step = None
 
-        conf = self._compute_confidence(active, self.last_hits)
+        conf, reason = self._compute_confidence_with_reason(active, self.last_hits)
 
         out: Dict[str, object] = {
             "filters": dict(self.state.filters),
             "confidence": round(conf, 3),
+            "reason": reason,
         }
 
         if (
@@ -327,6 +339,7 @@ class Agent:
         ):
             self.committed_id = self.last_hits[0]["product_id"]
             out["commit"] = self.committed_id
+            out["reason"] = f"COMMITTED · {reason}"
 
         return out
 
@@ -334,16 +347,43 @@ class Agent:
         active = self.state.active_filters()
         key = self._filter_key(active)
 
-        # If filters match our last search and it returned hits, reuse without extra search
+        # Fast path: already matched a single SKU or covered complete shelf
         if key == self.last_searched_key and self.last_hits:
-            return self.last_hits[0]["product_id"]
+            if len(self.last_hits) == 1:
+                return self.last_hits[0]["product_id"]
+            ranked, used = self.semantic.rerank_candidates(self._query_text(), self.last_hits)
+            if used:
+                self.tier2_used = True
+            return ranked[0]["product_id"]
 
-        # Otherwise run final verification search with full request
+        # Tier-2 semantic slot recovery if category was missed completely by rules
         q = self._query_text()
+        if active.get("category") is None and q:
+            inferred_cat = self.semantic.infer_category(q)
+            if inferred_cat is not None:
+                active = dict(active, category=inferred_cat)
+                self.state.filters["category"] = inferred_cat
+                self.tier2_used = True
+
+        # Run final verification search with full request
         if active or q:
-            hits = self.tools.search(q, active, k=5)
+            hits = self.tools.search(q, active, k=15)
             if hits:
+                if len(hits) > 1:
+                    hits, used = self.semantic.rerank_candidates(q, hits)
+                    if used:
+                        self.tier2_used = True
                 return hits[0]["product_id"]
+
+        # Tier-2 colour fallback if over-constrained or unparsed colour phrasing
+        if active.get("colour") is None and q:
+            inferred_col = self.semantic.infer_colour(q)
+            if inferred_col is not None:
+                trial = dict(active, colour=inferred_col)
+                hits = self.tools.search(q, trial, k=15)
+                if hits:
+                    self.tier2_used = True
+                    return hits[0]["product_id"]
 
         # Graceful fallback relaxation if an unseen edge case over-constrained search
         relax_order = ("max_price", "brand", "size", "colour", "category")
@@ -351,8 +391,12 @@ class Agent:
         for drop in relax_order:
             if drop in relaxed:
                 relaxed.pop(drop)
-                hits = self.tools.search(q, relaxed, k=5)
+                hits = self.tools.search(q, relaxed, k=10)
                 if hits:
+                    if len(hits) > 1:
+                        hits, used = self.semantic.rerank_candidates(q, hits)
+                        if used:
+                            self.tier2_used = True
                     return hits[0]["product_id"]
 
         if self.last_hits:

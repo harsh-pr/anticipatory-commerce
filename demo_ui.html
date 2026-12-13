@@ -48,6 +48,24 @@
   .bench-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px; }
   @media (max-width: 840px) { .bench-grid { grid-template-columns: repeat(2, 1fr); } }
   .bench-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  button.secondary.active { background: var(--accent); color: #061224; border-color: var(--accent); }
+  .cat-facets { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .cat-facet-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+  .cat-facet-lbl { color: var(--muted); min-width: 72px; font-weight: 600; font-size: 11px; text-transform: uppercase; }
+  .chip { background: #0d1428; border: 1px solid var(--border); color: var(--text); border-radius: 999px; padding: 3px 9px; font-size: 11px; cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+  .chip.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #e0f2fe; font-weight: 600; }
+  .cat-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .cat-filters select, .cat-filters input[type=number] { background: #0d1428; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--text); font-size: 12px; }
+  .cat-filters input[type=text] { min-width: 200px; padding: 7px 10px; font-size: 12px; }
+  .cat-table-wrap { max-height: 220px; overflow-y: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; background: #0d1428; }
+  table.cat-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.cat-table th { position: sticky; top: 0; background: #141b33; color: var(--muted); text-align: left; padding: 8px 10px; font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--border); z-index: 1; }
+  table.cat-table td { padding: 7px 10px; border-bottom: 1px solid rgba(38, 49, 89, 0.55); vertical-align: top; }
+  table.cat-table tr:hover td { background: rgba(56, 189, 248, 0.06); }
+  .cat-desc { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .cat-actions { display: flex; gap: 5px; white-space: nowrap; }
+  .cat-actions button { padding: 4px 8px; font-size: 11px; }
 </style>
 </head>
 <body>
@@ -72,12 +90,53 @@
       <button class="primary" onclick="runStream()">Stream Words</button>
       <button class="mic" id="micBtn" onclick="toggleMic()">Speak (Voice)</button>
       <button class="secondary" id="benchBtn" onclick="runBenchmark()">Run Benchmark</button>
+      <button class="secondary" id="catBtn" onclick="toggleCatalogue()">Browse Catalogue</button>
       <label class="label">Max wasted searches:
         <input id="waste" type="range" min="0" max="4" value="0" oninput="document.getElementById('wasteVal').textContent=this.value" />
         <b id="wasteVal">0</b>
       </label>
     </div>
     <div class="label" id="voiceStatus" style="margin-top:8px;">Voice ready (Whisper GPU with continuous browser fallback).</div>
+  </div>
+
+  <div class="card" id="catCard" style="display:none;">
+    <div class="row" style="justify-content:space-between;">
+      <div>
+        <span style="font-weight:600; font-size:14px;" id="catHeader">Catalogue Browser</span>
+        <span class="label" id="catCount" style="margin-left:8px;"></span>
+      </div>
+      <div class="row" style="gap:6px;">
+        <button onclick="clearCatFilters()" style="padding:5px 10px; font-size:12px;">Clear Filters</button>
+        <button onclick="toggleCatalogue(false)" style="padding:5px 10px; font-size:12px;">Hide</button>
+      </div>
+    </div>
+    <div class="cat-facets" id="catFacets"></div>
+    <div class="cat-filters">
+      <input id="catSearch" type="text" placeholder="Search ID, title, brand, colour, description..." oninput="renderCatalogueRows()" />
+      <select id="catCat" onchange="onCatSelectChange()"><option value="">All Categories</option></select>
+      <select id="catBrand" onchange="onCatSelectChange()"><option value="">All Brands</option></select>
+      <select id="catColour" onchange="onCatSelectChange()"><option value="">All Colours</option></select>
+      <select id="catSize" onchange="onCatSelectChange()"><option value="">All Sizes</option></select>
+      <input id="catMaxPrice" type="number" min="0" step="100" placeholder="Max ₹" style="width:92px;" oninput="renderCatalogueRows()" />
+    </div>
+    <div class="cat-table-wrap">
+      <table class="cat-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Product &amp; Description</th>
+            <th>Brand</th>
+            <th>Category</th>
+            <th>Colour</th>
+            <th>Size</th>
+            <th>Price</th>
+            <th>Test</th>
+          </tr>
+        </thead>
+        <tbody id="catBody"></tbody>
+      </table>
+    </div>
+    <div class="label" id="catFooter" style="margin-top:8px; display:flex; justify-content:space-between; align-items:center;"></div>
   </div>
 
   <div class="card" id="benchCard" style="display:none;">
@@ -238,12 +297,15 @@ async function runStream(instant = false) {
       clearInterval(timer);
       const a = data.agent;
       const b = data.baseline;
+      if (a.final_filters) renderSlots(a.final_filters);
       if (a.final_product) {
         document.getElementById('agentBox').classList.add('won');
         document.getElementById('agentTitle').textContent = `${a.final_product.product_id}: ${a.final_product.title} (₹${a.final_product.price}, size ${a.final_product.size || 'Free'})`;
-        document.getElementById('agentMeta').textContent = a.committed_step
-          ? `Committed at word ${a.committed_step}/${data.words.length} (${a.early_words} words early!) | Searches: ${a.searches}`
-          : `Verified at finish() | Searches: ${a.searches}`;
+        document.getElementById('agentMeta').textContent = (
+          a.committed_step
+            ? `Committed at word ${a.committed_step}/${data.words.length} (${a.early_words} words early!) | Searches: ${a.searches}`
+            : `Verified at finish() | Searches: ${a.searches}`
+        ) + (a.tier2_used ? ' | Tier-2 MiniLM fallback' : '');
       }
       document.getElementById('baseTitle').textContent = b.final_product
         ? `${b.final_product.product_id}: ${b.final_product.title} (₹${b.final_product.price}, size ${b.final_product.size || 'Free'})`
@@ -258,7 +320,8 @@ async function runStream(instant = false) {
     streamEl.appendChild(span);
     renderSlots(s.filters);
     document.getElementById('confBar').style.width = Math.round(s.confidence * 100) + '%';
-    document.getElementById('confText').textContent = `${s.confidence.toFixed(2)} | Searches: ${s.searches_so_far}` + (s.in_correction ? ' | Correction detected' : (s.in_closing ? ' | Closing cue' : ''));
+    const reasonTxt = s.reason ? ` | ${s.reason}` : (s.in_correction ? ' | Correction detected' : (s.in_closing ? ' | Closing cue' : ''));
+    document.getElementById('confText').textContent = `${s.confidence.toFixed(2)} | Searches: ${s.searches_so_far}${reasonTxt}`;
     if (s.commit_product) {
       document.getElementById('agentBox').classList.add('won');
       document.getElementById('agentTitle').textContent = `EARLY COMMIT → ${s.commit_product.product_id}: ${s.commit_product.title}`;
@@ -471,6 +534,183 @@ async function toggleMic() {
 loadPresets();
 renderSlots({});
 runBenchmark(false);
+
+let catalogueData = null;
+let catShowAll = false;
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+async function toggleCatalogue(forceState) {
+  const card = document.getElementById('catCard');
+  const btn = document.getElementById('catBtn');
+  const open = typeof forceState === 'boolean' ? forceState : card.style.display === 'none';
+  card.style.display = open ? 'block' : 'none';
+  btn.classList.toggle('active', open);
+  btn.textContent = open ? 'Hide Catalogue' : 'Browse Catalogue';
+  if (open && !catalogueData) {
+    await loadCatalogue();
+  }
+}
+
+async function loadCatalogue() {
+  document.getElementById('catCount').textContent = 'Loading catalogue...';
+  const res = await fetch('/api/catalogue');
+  catalogueData = await res.json();
+  const f = catalogueData.facets || {};
+  const range = (f.min_price != null && f.max_price != null) ? ` | ₹${f.min_price}–₹${f.max_price}` : '';
+  document.getElementById('catHeader').textContent = `Catalogue (${catalogueData.data_dir})`;
+  document.getElementById('catCount').textContent = `${catalogueData.count} items${range}`;
+
+  const fillSelect = (id, label, values) => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = `<option value="">All ${label} (${values.length})</option>` +
+      values.map(v => `<option value="${escHtml(v)}">${escHtml(v)}</option>`).join('');
+  };
+  fillSelect('catCat', 'Categories', f.categories || []);
+  fillSelect('catBrand', 'Brands', f.brands || []);
+  fillSelect('catColour', 'Colours', f.colours || []);
+  fillSelect('catSize', 'Sizes', f.sizes || []);
+
+  renderFacetChips();
+  renderCatalogueRows();
+}
+
+function renderFacetChips() {
+  if (!catalogueData) return;
+  const f = catalogueData.facets || {};
+  const active = {
+    brand: document.getElementById('catBrand').value,
+    category: document.getElementById('catCat').value,
+    colour: document.getElementById('catColour').value,
+    size: document.getElementById('catSize').value,
+  };
+  const groups = [
+    { key: 'brand', selectId: 'catBrand', label: 'Brands', values: f.brands || [] },
+    { key: 'category', selectId: 'catCat', label: 'Categories', values: f.categories || [] },
+    { key: 'colour', selectId: 'catColour', label: 'Colours', values: f.colours || [] },
+    { key: 'size', selectId: 'catSize', label: 'Sizes', values: f.sizes || [] },
+  ];
+  document.getElementById('catFacets').innerHTML = groups.map(g => {
+    const chips = g.values.map(v => {
+      const cls = active[g.key] === v ? 'chip active' : 'chip';
+      return `<button type="button" class="${cls}" onclick="toggleFacetChip('${g.selectId}', ${JSON.stringify(v).replace(/"/g, '&quot;')})">${escHtml(v)}</button>`;
+    }).join('');
+    return `<div class="cat-facet-row"><span class="cat-facet-lbl">${g.label}</span>${chips}</div>`;
+  }).join('');
+}
+
+function toggleFacetChip(selectId, value) {
+  const sel = document.getElementById(selectId);
+  sel.value = sel.value === value ? '' : value;
+  catShowAll = false;
+  renderFacetChips();
+  renderCatalogueRows();
+}
+
+function onCatSelectChange() {
+  catShowAll = false;
+  renderFacetChips();
+  renderCatalogueRows();
+}
+
+function clearCatFilters() {
+  document.getElementById('catSearch').value = '';
+  document.getElementById('catCat').value = '';
+  document.getElementById('catBrand').value = '';
+  document.getElementById('catColour').value = '';
+  document.getElementById('catSize').value = '';
+  document.getElementById('catMaxPrice').value = '';
+  catShowAll = false;
+  renderFacetChips();
+  renderCatalogueRows();
+}
+
+function buildSampleQuery(item) {
+  const parts = ['Show me'];
+  if (item.colour) parts.push(item.colour);
+  if (item.brand) parts.push(item.brand);
+  if (item.category) parts.push(item.category);
+  if (item.size) parts.push('size ' + item.size);
+  if (item.price != null) parts.push('under ' + item.price);
+  parts.push('please');
+  return parts.join(' ');
+}
+
+function useCatalogueItem(productId, autoRun) {
+  if (!catalogueData) return;
+  const item = catalogueData.items.find(x => x.product_id === productId);
+  if (!item) return;
+  const q = document.getElementById('query');
+  q.value = buildSampleQuery(item);
+  q.focus();
+  if (autoRun) runStream();
+}
+
+function renderCatalogueRows() {
+  if (!catalogueData) return;
+  const q = document.getElementById('catSearch').value.trim().toLowerCase();
+  const cat = document.getElementById('catCat').value;
+  const brand = document.getElementById('catBrand').value;
+  const colour = document.getElementById('catColour').value;
+  const size = document.getElementById('catSize').value;
+  const maxPriceRaw = document.getElementById('catMaxPrice').value.trim();
+  const maxPrice = maxPriceRaw ? Number(maxPriceRaw) : null;
+
+  const matches = catalogueData.items.filter(item => {
+    if (cat && item.category !== cat) return false;
+    if (brand && item.brand !== brand) return false;
+    if (colour && item.colour !== colour) return false;
+    if (size && item.size !== size) return false;
+    if (maxPrice != null && !Number.isNaN(maxPrice) && item.price != null && item.price > maxPrice) return false;
+    if (q) {
+      const hay = `${item.product_id} ${item.title} ${item.brand} ${item.category} ${item.colour} ${item.size} ${item.price ?? ''} ${item.description}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const limit = catShowAll ? matches.length : 150;
+  const visible = matches.slice(0, limit);
+  const tbody = document.getElementById('catBody');
+  if (visible.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" class="label" style="text-align:center; padding:16px;">No matching catalogue items.</td></tr>';
+  } else {
+    tbody.innerHTML = visible.map(item => {
+      const pid = escHtml(item.product_id);
+      const priceText = item.price != null ? '₹' + item.price : '—';
+      return `<tr>
+        <td><b>${pid}</b></td>
+        <td><div>${escHtml(item.title)}</div><div class="cat-desc">${escHtml(item.description)}</div></td>
+        <td>${escHtml(item.brand)}</td>
+        <td>${escHtml(item.category)}</td>
+        <td>${escHtml(item.colour)}</td>
+        <td><b>${escHtml(item.size)}</b></td>
+        <td>${priceText}</td>
+        <td>
+          <div class="cat-actions">
+            <button type="button" onclick="useCatalogueItem('${pid}', false)" title="Put query in search box">Fill</button>
+            <button type="button" class="secondary" onclick="useCatalogueItem('${pid}', true)" title="Fill search box & stream words">Stream</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  const footer = document.getElementById('catFooter');
+  const range = (catalogueData.facets?.min_price != null)
+    ? ` | Price range ₹${catalogueData.facets.min_price}–₹${catalogueData.facets.max_price}` : '';
+  document.getElementById('catCount').textContent = `Showing ${matches.length} of ${catalogueData.count} items${range}`;
+  if (matches.length > limit) {
+    footer.innerHTML = `<span>Showing first ${limit} of ${matches.length} matches.</span>` +
+      `<button type="button" onclick="catShowAll=true; renderCatalogueRows()" style="padding:4px 10px; font-size:11px;">Show all ${matches.length}</button>`;
+  } else {
+    footer.innerHTML = `<span>Tip: click any Brand/Category/Colour/Size chip above to filter, or click Fill / Stream to test in the search box above.</span><span></span>`;
+  }
+}
 </script>
 </body>
 </html>

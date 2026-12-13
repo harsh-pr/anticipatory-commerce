@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Anticipatory Commerce — Live Streaming Agent Demo</title>
+<title>MidCue — Live Streaming Anticipatory Commerce Demo</title>
 <style>
   :root {
     --bg: #0b1020; --card: #141b33; --border: #263159;
@@ -54,7 +54,7 @@
 <div class="wrap">
   <header>
     <div>
-      <h1>Anticipatory Commerce Agent</h1>
+      <h1>MidCue — Anticipatory Commerce Agent</h1>
       <div class="sub">Predicts shopping filters word-by-word, guards against corrections, and commits early with 0 wrong commits.</div>
     </div>
     <div class="metrics">
@@ -106,7 +106,7 @@
     <div class="card">
       <div class="label">Agent vs. Baseline Comparison</div>
       <div class="prod" id="agentBox">
-        <div class="label">Anticipatory Agent</div>
+        <div class="label">MidCue Agent</div>
         <div class="title" id="agentTitle">Waiting for stream...</div>
         <div class="label" id="agentMeta"></div>
       </div>
@@ -138,6 +138,10 @@ async function loadPresets() {
   const res = await fetch('/api/presets');
   const data = await res.json();
   const box = document.getElementById('presets');
+  box.innerHTML = '';
+  if (data.presets.length > 0) {
+    document.getElementById('query').value = data.presets[0].text;
+  }
   data.presets.forEach(p => {
     const b = document.createElement('button');
     b.textContent = p.label;

@@ -1,4 +1,4 @@
-# Anticipatory Commerce Agent (Techfest IIT Bombay — AgentX PS1)
+# MidCue — Anticipatory Commerce Agent (Techfest IIT Bombay — AgentX PS1)
 
 An incremental shopping agent that parses word-by-word requests (including mid-request corrections, late constraints, and Hindi–English code-mixing), triggers counted catalogue searches carefully, and commits early only when a single SKU is pinned and safe against edits.
 

@@ -1,4 +1,4 @@
-"""Local HTTP demo server for the Anticipatory Commerce Agent.
+"""Local HTTP demo server for MidCue (Anticipatory Commerce Agent).
 
 Run:
     python demo_server.py
@@ -59,6 +59,46 @@ PRESETS = [
         "text": "I need Pacevo navy tshirt medium, below eight hundred. no, change that to large",
     },
 ]
+
+
+def _build_presets() -> list[dict]:
+    """Select representative preset requests from the active dataset folder."""
+    data_path = _active_dataset_path()
+    try:
+        with open(data_path, encoding="utf-8") as fh:
+            reqs = [json.loads(line) for line in fh if line.strip()]
+    except OSError:
+        return PRESETS
+
+    if not reqs:
+        return PRESETS
+
+    picked = []
+    used_ids = set()
+
+    def take(label: str, tag_name: str, pred):
+        for r in reqs:
+            if r.get("id") not in used_ids and pred(r):
+                used_ids.add(r.get("id"))
+                picked.append({"label": label, "tag": tag_name, "text": r["text"]})
+                return
+
+    take("Plain (Early Commit)", "plain", lambda r: not r.get("tags") and len(r.get("words", [])) - r.get("earliest", len(r.get("words", []))) >= 2)
+    take("Mid-Request Correction", "correction", lambda r: "correction" in r.get("tags", []))
+    take("Late Constraint", "late_constraint", lambda r: "late_constraint" in r.get("tags", []))
+    take("Hindi-English Code-Mixed", "code_mixed", lambda r: "code_mixed" in r.get("tags", []))
+    take("Late Correction Trap Avoided", "correction", lambda r: "correction" in r.get("tags", []) and len(r.get("words", [])) - r.get("earliest", 0) <= 2)
+
+    # Backfill if the active file has fewer tagged categories
+    for r in reqs:
+        if len(picked) >= 5:
+            break
+        if r.get("id") not in used_ids:
+            used_ids.add(r.get("id"))
+            tags = r.get("tags") or ["sample"]
+            picked.append({"label": f"Sample ({tags[0]})", "tag": tags[0], "text": r["text"]})
+
+    return picked or PRESETS
 
 
 def _active_catalogue_path() -> Path:
@@ -309,7 +349,7 @@ class DemoHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/presets":
-            self._send_json({"presets": PRESETS})
+            self._send_json({"presets": _build_presets()})
             return
         if self.path in ("/", "/index.html"):
             html = (HERE / "demo_ui.html").read_bytes()
@@ -354,7 +394,7 @@ class DemoHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Anticipatory Commerce demo server and benchmark runner.")
+    ap = argparse.ArgumentParser(description="MidCue anticipatory commerce demo server and benchmark runner.")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--benchmark", action="store_true", help="run benchmark on active DATA_DIR and exit")
@@ -379,7 +419,7 @@ def main() -> None:
     server = ThreadingHTTPServer((args.host, args.port), DemoHandler)
     # Warm Whisper in the background so the first mic click doesn't wait for GPU load
     threading.Thread(target=lambda: _get_whisper_model(), daemon=True).start()
-    print(f"Anticipatory Commerce Demo running at http://{args.host}:{args.port}  (DATA_DIR={DATA_DIR})")
+    print(f"MidCue Demo running at http://{args.host}:{args.port}  (DATA_DIR={DATA_DIR})")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

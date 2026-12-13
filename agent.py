@@ -1,4 +1,4 @@
-"""Anticipatory shopping agent for streaming word-by-word requests.
+"""MidCue: anticipatory shopping agent for streaming word-by-word requests.
 
 Extracts filters incrementally, gates speculative searches via tools.search,
 and commits early only when a single SKU is pinned and safe against corrections.

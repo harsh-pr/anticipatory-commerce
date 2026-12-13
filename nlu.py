@@ -1,4 +1,4 @@
-"""Streaming NLU for anticipatory shopping requests.
+"""MidCue streaming NLU for anticipatory shopping requests.
 
 Extracts category, colour, size, brand, and max_price word by word while
 tracking mid-request corrections, Hinglish phrases, and closing cues.

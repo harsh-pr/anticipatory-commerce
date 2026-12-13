@@ -80,6 +80,9 @@ class Agent:
         self.searches_used = 0
         self.last_searched_key: Optional[Tuple] = None
         self.last_hits: List[dict] = []
+        self.shelf_key: Optional[Tuple] = None
+        self.shelf_hits: List[dict] = []
+        self.shelf_complete: bool = False
         self.committed_id: Optional[str] = None
         self.unique_since_step: Optional[int] = None
         self.unique_candidate_id: Optional[str] = None
@@ -100,36 +103,49 @@ class Agent:
         max_total = 1 + self.max_wasted_searches
         if self.searches_used >= max_total:
             return False
-        # With zero waste budget, only spend the single search once closing starts
-        if self.max_wasted_searches == 0 and not self.state.in_closing:
+        ready_safe = self.state.in_closing or self.state.in_tail or self.state.twist_done
+        # With zero waste budget, hold the single search until a commit-safe state starts
+        if self.max_wasted_searches == 0 and not ready_safe and self.commit_mode != "aggressive":
             return False
-        # Reserve 1 final verification search if we haven't entered closing yet
-        if self.max_wasted_searches >= 1 and not self.state.in_closing:
+        # Reserve 1 final verification search if we haven't reached a commit-safe state yet
+        if self.max_wasted_searches >= 1 and not ready_safe:
             if self.searches_used >= max_total - 1:
                 return False
         return True
 
     def _invalidate_stale_hits(self, active: Dict[str, object]) -> None:
-        """Drop cached search results if current filters contradict them."""
-        if not self.last_hits or self.last_searched_key is None:
+        """Drop cached search results if current filters contradict them, else filter locally."""
+        if not self.shelf_hits or self.shelf_key is None:
             return
         key = self._filter_key(active)
         if key == self.last_searched_key:
             return
-        prev_dict = dict(self.last_searched_key)
-        # If any previously searched filter changed or was removed, hits are stale
+        prev_dict = dict(self.shelf_key)
+        # If any previously searched filter changed or was removed, shelf is stale
         for k, v in prev_dict.items():
-            if str(active.get(k)) != v:
+            if k == "max_price":
+                cur_mp = active.get("max_price")
+                if cur_mp is None or int(cur_mp) > int(v):
+                    self.shelf_hits = []
+                    self.shelf_key = None
+                    self.shelf_complete = False
+                    self.last_hits = []
+                    self.last_searched_key = None
+                    return
+            elif str(active.get(k)) != v:
+                self.shelf_hits = []
+                self.shelf_key = None
+                self.shelf_complete = False
                 self.last_hits = []
                 self.last_searched_key = None
                 return
-        # If filters only grew and previous result wasn't truncated (k=5), filter locally
-        if len(self.last_hits) >= 5:
+        # If previous page was truncated at k, we cannot safely narrow locally
+        if not self.shelf_complete:
             self.last_hits = []
             self.last_searched_key = None
             return
         filtered = []
-        for cand in self.last_hits:
+        for cand in self.shelf_hits:
             mp = active.get("max_price")
             sz = active.get("size")
             br = active.get("brand")
@@ -144,13 +160,13 @@ class Agent:
             ):
                 filtered.append(cand)
         self.last_hits = filtered
-        if not filtered:
-            self.last_searched_key = None
+        # Keep shelf_hits intact even if filtered is temporarily empty (e.g. open_phrase)
+        self.last_searched_key = key if filtered else None
 
     def _should_trigger_search(self, active: Dict[str, object]) -> bool:
         if not active:
             return False
-        if self.state.in_correction or self.state.pending_number:
+        if self.state.in_correction or self.state.pending_number or self.state.in_late_constraint or self.state.open_phrase:
             return False
 
         key = self._filter_key(active)
@@ -191,7 +207,9 @@ class Agent:
         )
         has_budget = active.get("max_price") is not None
 
-        if self.state.in_closing and len(active) >= 2:
+        if (self.state.in_closing or self.state.in_tail) and len(active) >= 2:
+            return True
+        if self.state.twist_done and (n_cat_slots >= 3 or (is_sizeless and len(active) >= 2) or (len(active) >= 3 and has_budget)):
             return True
         if is_sizeless and n_cat_slots >= 3:
             return True
@@ -203,17 +221,27 @@ class Agent:
             return True
         return False
 
-    def _run_search(self, filters: Dict[str, object], k: int = 5) -> List[dict]:
+    def _run_search(self, filters: Dict[str, object], k: int = 100) -> List[dict]:
         self.searches_used += 1
-        self.last_searched_key = self._filter_key(filters)
+        key = self._filter_key(filters)
+        self.last_searched_key = key
         self.last_hits = self.tools.search(self._query_text(), filters, k=k)
+        self.shelf_key = key
+        self.shelf_hits = list(self.last_hits)
+        self.shelf_complete = len(self.last_hits) < k
         return self.last_hits
 
     def _compute_confidence(self, active: Dict[str, object], hits: List[dict]) -> float:
         """Rule-gated confidence score that committing hits[0] now will hold."""
         if not hits:
             return 0.0
-        if self.state.in_correction or self.state.pending_number or self.state.in_late_constraint:
+        if (
+            self.state.in_correction
+            or self.state.pending_number
+            or self.state.in_late_constraint
+            or self.state.open_phrase
+            or self.state.trailing_blocker
+        ):
             return 0.15
 
         n_hits = len(hits)
@@ -224,32 +252,29 @@ class Agent:
         # n_hits == 1: unique candidate in the remote catalogue!
         # Risk comes solely from a potential upcoming mid/late correction.
         raw_last = self.state.raw_words[-1].rstrip()
-        ends_clause = raw_last.endswith((".", "!", "?", ","))
-        last_tok = self.state.tokens[-1] if self.state.tokens else ""
-        in_budget_cue = last_tok in {
-            "under", "below", "within", "max", "budget", "upto", "up", "to",
-            "less", "more", "than", "not", "rs", "rupees", "inr",
-        } or (last_tok == "for" and active.get("max_price") is None)
+        ends_pause = raw_last.endswith((".", ",", ";", ":"))
         steps_since_update = self.word_idx - self.state.last_update_step
 
-        if self.state.in_closing and not ends_clause:
+        if (self.state.in_closing or self.state.in_tail) and not ends_pause:
             # Shopper has moved into occasion/recipient/politeness tail
             return 0.99
 
         if self.commit_mode == "closing_only":
             return 0.78
 
+        if self.state.twist_done and not ends_pause:
+            # A correction or late constraint just resolved and pinned a unique SKU
+            return 0.96
+
         if self.commit_mode == "aggressive":
-            if ends_clause or in_budget_cue:
+            if ends_pause:
                 return 0.70
             if steps_since_update >= 1:
                 return 0.94
             return 0.85
 
         # Default "safe" mode:
-        # Never commit on punctuation breaks or mid-budget-introducer words where
-        # self-corrections or new constraints commonly branch.
-        if ends_clause or in_budget_cue:
+        if ends_pause:
             return 0.82
 
         cat = active.get("category")
@@ -260,7 +285,7 @@ class Agent:
             and active.get("brand") is not None
             and (is_sizeless or active.get("size") is not None)
         )
-        # If unique for >= 2 subsequent non-correction words (and not ending on punctuation)
+        # If unique for >= 2 subsequent non-correction words (and not ending on pause)
         if self.unique_since_step is not None:
             stable_for = self.word_idx - self.unique_since_step
             if stable_for >= 2 and all_cat_filled and steps_since_update >= 1:
@@ -276,7 +301,7 @@ class Agent:
         self._invalidate_stale_hits(active)
 
         if self._should_trigger_search(active) and self._can_search_speculatively():
-            self._run_search(active, k=5)
+            self._run_search(active, k=100)
 
         # Track stability of unique hit
         if len(self.last_hits) == 1 and not self.state.in_correction and not self.state.pending_number:

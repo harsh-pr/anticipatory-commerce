@@ -41,12 +41,16 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     "skate shoes": "sneakers",
     "tennis shoes": "sneakers",
     "kicks": "sneakers",
+    "lifestyle shoes": "sneakers",
+    "street shoes": "sneakers",
     "casual joote": "sneakers",
     # sandals
     "sandals": "sandals",
     "sandal": "sandals",
     "slides": "sandals",
     "slide": "sandals",
+    "sliders": "sandals",
+    "slider": "sandals",
     "floaters": "sandals",
     "floater": "sandals",
     "slippers": "sandals",
@@ -66,6 +70,9 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     "tees": "t-shirts",
     "tee": "t-shirts",
     "polo shirt": "t-shirts",
+    "polo t shirt": "t-shirts",
+    "round neck": "t-shirts",
+    "crew neck": "t-shirts",
     "polo": "t-shirts",
     # shirts
     "shirts": "shirts",
@@ -99,6 +106,7 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     # hoodies
     "hoodies": "hoodies",
     "hoodie": "hoodies",
+    "hoody": "hoodies",
     "hooded sweatshirt": "hoodies",
     "hooded sweatshirts": "hoodies",
     "sweatshirt": "hoodies",
@@ -107,6 +115,8 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     "jackets": "jackets",
     "jacket": "jackets",
     "windcheater": "jackets",
+    "windbreaker": "jackets",
+    "puffer": "jackets",
     "bomber": "jackets",
     "parka": "jackets",
     "coat": "jackets",
@@ -162,6 +172,7 @@ CATEGORY_SYNONYMS: Dict[str, str] = {
     "wallet": "wallets",
     "billfold": "wallets",
     "cardholder": "wallets",
+    "card holder": "wallets",
     "purse": "wallets",
     "batua": "wallets",
 }
@@ -185,6 +196,7 @@ COLOUR_SYNONYMS: Dict[str, str] = {
     "nila": "blue",
     "neele": "blue",
     "nili": "blue",
+    "aasmani": "blue",
     "sky blue": "blue",
     "royal blue": "blue",
     "dark blue": "blue",
@@ -213,6 +225,7 @@ COLOUR_SYNONYMS: Dict[str, str] = {
     "maroon": "maroon",
     "burgundy": "maroon",
     "wine": "maroon",
+    "mehroon": "maroon",
     "navy": "navy",
     "navy blue": "navy",
     "dark navy": "navy",
@@ -220,6 +233,7 @@ COLOUR_SYNONYMS: Dict[str, str] = {
     "olive": "olive",
     "olive green": "olive",
     "army green": "olive",
+    "military green": "olive",
     "pink": "pink",
     "gulabi": "pink",
     "gulaabi": "pink",
@@ -281,21 +295,21 @@ UNIT_WORDS: Dict[str, float] = {
     "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
     "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5,
     "chhe": 6, "che": 6, "saat": 7, "sat": 7, "aath": 8, "ath": 8,
-    "nau": 9, "das": 10, "gyarah": 11, "barah": 12, "terah": 13,
-    "chaudah": 14, "pandrah": 15, "solah": 16, "satrah": 17, "atharah": 18,
-    "unnees": 19, "bees": 20, "pachees": 25, "pachis": 25,
+    "nau": 9, "das": 10, "gyarah": 11, "gyaarah": 11, "barah": 12, "baarah": 12, "terah": 13,
+    "chaudah": 14, "pandrah": 15, "pandra": 15, "solah": 16, "satrah": 17, "atharah": 18,
+    "unnees": 19, "unnis": 19, "bees": 20, "pachees": 25, "pachis": 25,
     "tees": 30, "battis": 32, "chautis": 34, "paintees": 35, "chhatis": 36,
-    "chalis": 40, "pachas": 50, "saath": 60, "sattar": 70, "assi": 80, "nabbe": 90,
+    "chalis": 40, "pachas": 50, "pachaas": 50, "saath": 60, "sattar": 70, "assi": 80, "nabbe": 90,
 }
 
 TENS_WORDS: Dict[str, int] = {
-    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "twenty": 20, "thirty": 30, "forty": 40, "fourty": 40, "fifty": 50,
     "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
 }
 
 SCALE_WORDS: Dict[str, int] = {
     "hundred": 100, "sau": 100, "so": 100,
-    "thousand": 1000, "hazaar": 1000, "hazar": 1000,
+    "thousand": 1000, "hazaar": 1000, "hazar": 1000, "hajaar": 1000,
 }
 
 FRACTION_PREFIXES: Dict[str, float] = {
@@ -303,6 +317,8 @@ FRACTION_PREFIXES: Dict[str, float] = {
     "dhai": 2.5,   # 2.5x
     "saadhe": 0.5, # +0.5 before unit
     "sadhe": 0.5,
+    "saade": 0.5,
+    "sade": 0.5,
     "sawa": 0.25,
 }
 
@@ -328,7 +344,8 @@ BUDGET_POST_CUES = {"tak", "rupees", "rs"}
 BUDGET_POST_PHRASES = {("ke", "andar"), ("se", "kam"), ("se", "neeche")}
 
 CORRECTION_SINGLE = {
-    "oops", "sorry", "actually", "wait", "nahi", "nah", "nope", "matlab", "rather", "cancel", "instead",
+    "oops", "sorry", "actually", "wait", "nahi", "nahin", "nah", "nope", "nai",
+    "matlab", "rather", "cancel", "instead", "balki", "badal", "badlo", "rephrase", "forget",
 }
 CORRECTION_PHRASES = {
     ("no", "no"),
@@ -350,6 +367,9 @@ CORRECTION_PHRASES = {
 
 LATE_CONSTRAINT_PHRASES = {
     ("also",),
+    ("and",),
+    ("aur",),
+    ("plus",),
     ("oh", "and"),
     ("one", "more", "thing"),
     ("make", "sure"),
@@ -360,7 +380,8 @@ LATE_CONSTRAINT_PHRASES = {
 
 # Closing / trailing discourse phrases that never precede a filter change or correction
 CLOSING_PREFIXES: List[Tuple[str, ...]] = [
-    ("if", "you"),
+    ("if",),
+    ("hai",),
     ("for", "a"),
     ("for", "an"),
     ("for", "the"),
@@ -374,6 +395,11 @@ CLOSING_PREFIXES: List[Tuple[str, ...]] = [
     ("for", "parties"),
     ("for", "travel"),
     ("for", "daily"),
+    ("for", "dad"),
+    ("for", "mom"),
+    ("for", "brother"),
+    ("for", "sister"),
+    ("for", "friend"),
     ("as",),
     ("asap",),
     ("jaldi",),
@@ -384,9 +410,34 @@ CLOSING_PREFIXES: List[Tuple[str, ...]] = [
     ("thank",),
     ("chahiye",),
     ("milega",),
-    ("dikhao", "na"),
+    ("batao",),
+    ("dikhao",),
     ("hai", "kya"),
 ]
+
+# Tokens that commonly open a mid-request self-correction (never commit while trailing on these)
+CORRECTION_OPENERS = {
+    "i", "make", "no", "or", "change", "wait", "sorry", "actually", "oops",
+    "matlab", "nahi", "nahin", "rather", "mean", "meant", "oh", "hmm", "um",
+    "uh", "err", "well", "instead", "not", "galti", "rehne", "scratch",
+    "cancel", "switch", "nah", "nope", "nai", "balki", "badal", "badlo",
+    "forget", "rephrase",
+}
+
+# Post-slot suffixes that belong to the just-parsed value ("size 8 UK", "800 rupees", "M size")
+SLOT_SUFFIX_WORDS = {
+    "uk", "us", "eu", "size", "naap", "kamar", "number", "rs", "rupees", "inr",
+    "brand", "colour", "color", "ka", "ki", "ke", "wala", "wali", "wale",
+    "tak", "se", "kam",
+}
+
+# Prepositions / cue words that introduce another filter rather than a closing tail
+FILTER_INTRODUCERS = {
+    "under", "below", "within", "max", "upto", "up", "to", "less", "more",
+    "than", "budget", "price", "rs", "rupees", "inr", "in", "by", "from",
+    "of", "with", "only", "size", "uk", "waist", "and", "also", "aur",
+    "plus", "haan", "ek",
+}
 
 # Common non-slot words (>= 5 chars) that must never trigger fuzzy matching
 NON_FUZZY_WORDS = {
@@ -396,7 +447,9 @@ NON_FUZZY_WORDS = {
     "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
     "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
     "eighteen", "nineteen", "chahiye", "milega", "dikhao", "bhaiya", "aapke", "mujhe",
-    "hazaar", "hazar", "pandrah", "satrah", "saadhe", "sadhe", "looking", "casual",
+    "hazaar", "hazar", "hajaar", "pandrah", "pandra", "satrah", "gyaarah", "baarah",
+    "saadhe", "sadhe", "saade", "sade", "fourty", "badal", "badlo", "balki",
+    "forget", "rephrase", "looking", "casual",
     "running", "formal", "pair", "rupees", "daily", "travel", "party", "gifting",
 }
 
@@ -460,7 +513,7 @@ def parse_number_phrase(tokens: List[str], start: int) -> Optional[Tuple[int, in
         return None
 
     # Check "saadhe <unit> <scale>" e.g. "saadhe teen hazaar" -> 3.5 * 1000
-    if tok in ("saadhe", "sadhe", "sawa"):
+    if tok in ("saadhe", "sadhe", "saade", "sade", "sawa"):
         add = FRACTION_PREFIXES[tok]
         if idx + 1 < n and tokens[idx + 1] in UNIT_WORDS:
             base = UNIT_WORDS[tokens[idx + 1]] + add
@@ -523,6 +576,10 @@ class ParseState:
     in_correction: bool = False
     in_late_constraint: bool = False
     in_closing: bool = False
+    in_tail: bool = False
+    twist_done: bool = False
+    open_phrase: bool = False
+    trailing_blocker: bool = False
     pending_number: bool = False
     last_update_step: int = 0
 
@@ -585,13 +642,23 @@ class StreamingNLU:
         in_correction = False
         in_late_constraint = False
         in_closing = False
+        seen_twist = False
+        twist_done = False
+        open_phrase = False
         pending_number = False
         last_step = 0
+        had_budget_update_at_end = False
 
         i = 0
         while i < n:
             t = toks[i]
             if not t:
+                i += 1
+                continue
+
+            # Advance last_step across slot suffixes immediately following a slot value
+            if i == last_step and last_step > 0 and t in SLOT_SUFFIX_WORDS:
+                last_step = i + 1
                 i += 1
                 continue
 
@@ -603,12 +670,26 @@ class StreamingNLU:
                         break
                 if not in_closing and t == "for" and filters["max_price"] is not None:
                     in_closing = True
+                # General "for <non-budget>" closer (e.g. "for Diwali", "for trekking")
+                if not in_closing and t == "for" and i + 1 < n and last_step > 0 and i >= last_step:
+                    nxt_for = toks[i + 1]
+                    if (
+                        nxt_for not in FILTER_INTRODUCERS
+                        and nxt_for not in CORRECTION_OPENERS
+                        and nxt_for not in UNIT_WORDS
+                        and nxt_for not in TENS_WORDS
+                        and not nxt_for.isdigit()
+                        and not re.match(r"^(?:rs\.?|inr|₹|\$|\d)", raws[i + 1].lstrip().lower())
+                    ):
+                        in_closing = True
 
             corr_hit = False
             for L in (3, 2):
                 if i + L <= n and tuple(toks[i : i + L]) in CORRECTION_PHRASES:
                     in_correction = True
                     in_closing = False
+                    seen_twist = True
+                    twist_done = False
                     i += L
                     corr_hit = True
                     break
@@ -618,6 +699,8 @@ class StreamingNLU:
             if t in CORRECTION_SINGLE:
                 in_correction = True
                 in_closing = False
+                seen_twist = True
+                twist_done = False
                 i += 1
                 continue
 
@@ -626,14 +709,21 @@ class StreamingNLU:
                 if not is_no_more:
                     in_correction = True
                     in_closing = False
+                    seen_twist = True
+                    twist_done = False
                     i += 1
                     continue
 
             for lp in LATE_CONSTRAINT_PHRASES:
                 L = len(lp)
                 if i + L <= n and tuple(toks[i : i + L]) == lp:
-                    in_late_constraint = True
-                    break
+                    # Single conjunctions ("and", "aur", "plus") count as late additions
+                    # only once at least 2 slots are already established
+                    if L > 1 or lp[0] == "also" or sum(v is not None for v in filters.values()) >= 2:
+                        in_late_constraint = True
+                        seen_twist = True
+                        twist_done = False
+                        break
 
             matched_phrase = False
             for L in range(min(self.max_phrase_len, n - i), 0, -1):
@@ -644,6 +734,9 @@ class StreamingNLU:
                     last_step = i + L
                     in_correction = False
                     in_late_constraint = False
+                    if seen_twist:
+                        twist_done = True
+                    had_budget_update_at_end = False
                     i += L
                     matched_phrase = True
                     break
@@ -683,11 +776,17 @@ class StreamingNLU:
                     last_step = end_i
                     in_correction = False
                     in_late_constraint = False
+                    if seen_twist:
+                        twist_done = True
+                    had_budget_update_at_end = False
                 elif has_budget_pre or has_budget_post or val >= 100:
                     filters["max_price"] = val
                     last_step = end_i
                     in_correction = False
                     in_late_constraint = False
+                    if seen_twist:
+                        twist_done = True
+                    had_budget_update_at_end = (end_i == n)
                 elif sval in ALL_NUMERIC_SIZES:
                     if end_i == n and not toks[i].isdigit():
                         pending_number = True
@@ -696,6 +795,9 @@ class StreamingNLU:
                         last_step = end_i
                         in_correction = False
                         in_late_constraint = False
+                        if seen_twist:
+                            twist_done = True
+                        had_budget_update_at_end = False
 
                 i = end_i
                 continue
@@ -709,12 +811,59 @@ class StreamingNLU:
                     last_step = i + 1
                     in_correction = False
                     in_late_constraint = False
+                    if seen_twist:
+                        twist_done = True
+                    had_budget_update_at_end = False
 
             i += 1
+
+        # Guard open compound budget phrases at stream end ("under five" -> "...hundred",
+        # "below two thousand" -> "...five hundred", "saadhe teen" -> "...hazaar")
+        last_tok = toks[-1] if toks else ""
+        if (
+            last_tok in UNIT_WORDS
+            or last_tok in TENS_WORDS
+            or last_tok in {"thousand", "hazaar", "hazar", "hajaar"}
+            or last_tok in FRACTION_PREFIXES
+        ) and not last_tok.isdigit():
+            open_phrase = True
+        if last_tok in {"dark", "light", "extra", "double", "triple"}:
+            open_phrase = True
+
+        # Check trailing pause punctuation (comma/period/semicolon/colon) at or after last_step
+        ends_pause = bool(raws and raws[-1].rstrip().endswith((".", ",", ";", ":")))
+        paused_since_slot = any(
+            rw.rstrip().endswith((".", ",", ";", ":"))
+            for rw in raws[max(0, last_step - 1) :]
+        )
+        is_opener = last_tok in CORRECTION_OPENERS
+        is_intro = (
+            last_tok in FILTER_INTRODUCERS
+            or (last_tok == "for" and filters["max_price"] is None and not in_closing)
+        )
+        trailing_blocker = pending_number or open_phrase or is_opener or is_intro or ends_pause
+
+        gap = n - last_step
+        in_tail = (
+            any(filters.values())
+            and not in_correction
+            and not in_late_constraint
+            and not trailing_blocker
+            and (in_closing or (gap >= 2 and last_step > 0 and not paused_since_slot))
+        )
 
         state.filters = filters
         state.in_correction = in_correction
         state.in_late_constraint = in_late_constraint
         state.in_closing = in_closing
+        state.in_tail = in_tail
+        state.twist_done = (
+            twist_done
+            and not in_correction
+            and not in_late_constraint
+            and not trailing_blocker
+        )
+        state.open_phrase = open_phrase
+        state.trailing_blocker = trailing_blocker
         state.pending_number = pending_number
         state.last_update_step = last_step

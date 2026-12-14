@@ -10,8 +10,8 @@ import os
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
+import search
 from nlu import ParseState, StreamingNLU, clean_token
-from search import CATALOGUE_PATH
 from semantic_fallback import MiniLMSemanticFallback
 
 SIZELESS_CATEGORIES_DEFAULT: Set[str] = {"backpacks", "caps", "headphones", "watches", "wallets"}
@@ -36,9 +36,10 @@ class Agent:
         max_wasted_searches: Optional[int] = None,
         commit_mode: str = "safe",
         commit_threshold: float = 0.90,
-        catalogue_path: Path = CATALOGUE_PATH,
+        catalogue_path: Optional[Path] = None,
     ):
         self.tools = tools
+        cat_path = Path(catalogue_path) if catalogue_path is not None else Path(search.CATALOGUE_PATH)
 
         env_waste = os.environ.get("ANTICIPATORY_MAX_WASTE")
         if max_wasted_searches is not None:
@@ -58,21 +59,34 @@ class Agent:
         categories: Set[str] = set()
         colours: Set[str] = set()
         sized_categories: Set[str] = set()
+        numeric_sizes: Set[str] = set()
+        extra_sizes: Set[str] = set()
 
-        with open(catalogue_path, newline="", encoding="utf-8") as fh:
+        with open(cat_path, newline="", encoding="utf-8") as fh:
             for row in csv.DictReader(fh):
                 brands.add(row["brand"])
                 categories.add(row["category"])
                 colours.add(row["colour"])
-                if row["size"].strip():
+                sz = row["size"].strip()
+                if sz:
                     sized_categories.add(row["category"])
+                    if sz.replace(".", "", 1).isdigit():
+                        numeric_sizes.add(sz)
+                    else:
+                        extra_sizes.add(sz)
 
         self.sizeless_categories = categories - sized_categories
         if not self.sizeless_categories:
             self.sizeless_categories = set(SIZELESS_CATEGORIES_DEFAULT)
 
-        self.nlu = StreamingNLU(brands=brands, categories=categories, colours=colours)
-        self.semantic = MiniLMSemanticFallback(catalogue_path=catalogue_path)
+        self.nlu = StreamingNLU(
+            brands=brands,
+            categories=categories,
+            colours=colours,
+            numeric_sizes=numeric_sizes,
+            extra_sizes=extra_sizes,
+        )
+        self.semantic = MiniLMSemanticFallback(catalogue_path=cat_path)
         self.state: Optional[ParseState] = None
 
     def start(self, request_id: str) -> None:
@@ -81,6 +95,7 @@ class Agent:
         self.word_idx = 0
         self.searches_used = 0
         self.last_searched_key: Optional[Tuple] = None
+        self.last_excluded_key: Tuple = ()
         self.last_hits: List[dict] = []
         self.shelf_key: Optional[Tuple] = None
         self.shelf_hits: List[dict] = []
@@ -92,6 +107,32 @@ class Agent:
 
     def _filter_key(self, filters: Dict[str, object]) -> Tuple:
         return tuple(sorted((k, str(v)) for k, v in filters.items() if v is not None))
+
+    def _excluded_key(self, excluded: Dict[str, Set[str]]) -> Tuple:
+        return tuple(sorted((k, tuple(sorted(v))) for k, v in excluded.items() if v))
+
+    def _matches_filters(
+        self, cand: dict, active: Dict[str, object], excluded: Dict[str, Set[str]]
+    ) -> bool:
+        mp = active.get("max_price")
+        mnp = active.get("min_price")
+        sz = active.get("size")
+        br = active.get("brand")
+        cl = active.get("colour")
+        ct = active.get("category")
+        if not (
+            (mp is None or cand["price"] <= int(mp))
+            and (mnp is None or cand["price"] >= int(mnp))
+            and (sz is None or cand["size"].lower() == str(sz).lower())
+            and (br is None or cand["brand"].lower() == str(br).lower())
+            and (cl is None or cand["colour"].lower() == str(cl).lower())
+            and (ct is None or cand["category"].lower() == str(ct).lower())
+        ):
+            return False
+        for k, vals in excluded.items():
+            if vals and str(cand.get(k, "")).lower() in {v.lower() for v in vals}:
+                return False
+        return True
 
     def _query_text(self) -> str:
         """Content words so far for keyword tie-breaking inside tools.search."""
@@ -121,7 +162,8 @@ class Agent:
         if not self.shelf_hits or self.shelf_key is None:
             return
         key = self._filter_key(active)
-        if key == self.last_searched_key:
+        excl_key = self._excluded_key(self.state.excluded)
+        if key == self.last_searched_key and excl_key == self.last_excluded_key:
             return
         prev_dict = dict(self.shelf_key)
         # If any previously searched filter changed or was removed, shelf is stale
@@ -134,6 +176,17 @@ class Agent:
                     self.shelf_complete = False
                     self.last_hits = []
                     self.last_searched_key = None
+                    self.last_excluded_key = ()
+                    return
+            elif k == "min_price":
+                cur_mnp = active.get("min_price")
+                if cur_mnp is None or int(cur_mnp) < int(v):
+                    self.shelf_hits = []
+                    self.shelf_key = None
+                    self.shelf_complete = False
+                    self.last_hits = []
+                    self.last_searched_key = None
+                    self.last_excluded_key = ()
                     return
             elif str(active.get(k)) != v:
                 self.shelf_hits = []
@@ -141,30 +194,22 @@ class Agent:
                 self.shelf_complete = False
                 self.last_hits = []
                 self.last_searched_key = None
+                self.last_excluded_key = ()
                 return
         # If previous page was truncated at k, we cannot safely narrow locally
         if not self.shelf_complete:
             self.last_hits = []
             self.last_searched_key = None
+            self.last_excluded_key = ()
             return
-        filtered = []
-        for cand in self.shelf_hits:
-            mp = active.get("max_price")
-            sz = active.get("size")
-            br = active.get("brand")
-            cl = active.get("colour")
-            ct = active.get("category")
-            if (
-                (mp is None or cand["price"] <= int(mp))
-                and (sz is None or cand["size"].lower() == str(sz).lower())
-                and (br is None or cand["brand"].lower() == str(br).lower())
-                and (cl is None or cand["colour"].lower() == str(cl).lower())
-                and (ct is None or cand["category"].lower() == str(ct).lower())
-            ):
-                filtered.append(cand)
+        filtered = [
+            cand for cand in self.shelf_hits
+            if self._matches_filters(cand, active, self.state.excluded)
+        ]
         self.last_hits = filtered
         # Keep shelf_hits intact even if filtered is temporarily empty (e.g. open_phrase)
         self.last_searched_key = key if filtered else None
+        self.last_excluded_key = excl_key if filtered else ()
 
     def _should_trigger_search(self, active: Dict[str, object]) -> bool:
         if not active:
@@ -173,34 +218,20 @@ class Agent:
             return False
 
         key = self._filter_key(active)
-        if key == self.last_searched_key:
+        excl_key = self._excluded_key(self.state.excluded)
+        if key == self.last_searched_key and excl_key == self.last_excluded_key:
             return False
 
-        # If we already narrowed to 1 item earlier and only added max_price
+        # If we already narrowed to 1 item earlier and only added price/exclusions
         # (not changed any slot), check cached hit locally first!
         if (
             len(self.last_hits) == 1
             and self.last_searched_key is not None
         ):
             prev_dict = dict(self.last_searched_key)
-            # Check if all previous filters still match with identical values
             unchanged = all(str(active.get(k)) == v for k, v in prev_dict.items())
-            if unchanged:
-                cand = self.last_hits[0]
-                mp = active.get("max_price")
-                sz = active.get("size")
-                br = active.get("brand")
-                cl = active.get("colour")
-                ct = active.get("category")
-                still_ok = (
-                    (mp is None or cand["price"] <= int(mp))
-                    and (sz is None or cand["size"].lower() == str(sz).lower())
-                    and (br is None or cand["brand"].lower() == str(br).lower())
-                    and (cl is None or cand["colour"].lower() == str(cl).lower())
-                    and (ct is None or cand["category"].lower() == str(ct).lower())
-                )
-                if still_ok:
-                    return False
+            if unchanged and self._matches_filters(self.last_hits[0], active, self.state.excluded):
+                return False
 
         # Information sufficiency threshold before spending a search
         cat = active.get("category")
@@ -208,7 +239,7 @@ class Agent:
         n_cat_slots = sum(
             1 for k in ("category", "colour", "size", "brand") if active.get(k) is not None
         )
-        has_budget = active.get("max_price") is not None
+        has_budget = active.get("max_price") is not None or active.get("min_price") is not None
 
         if (self.state.in_closing or self.state.in_tail) and len(active) >= 2:
             return True
@@ -228,10 +259,15 @@ class Agent:
         self.searches_used += 1
         key = self._filter_key(filters)
         self.last_searched_key = key
-        self.last_hits = self.tools.search(self._query_text(), filters, k=k)
+        self.last_excluded_key = self._excluded_key(self.state.excluded)
+        raw_hits = self.tools.search(self._query_text(), filters, k=k)
         self.shelf_key = key
-        self.shelf_hits = list(self.last_hits)
-        self.shelf_complete = len(self.last_hits) < k
+        self.shelf_hits = list(raw_hits)
+        self.shelf_complete = len(raw_hits) < k
+        self.last_hits = [
+            cand for cand in raw_hits
+            if self._matches_filters(cand, filters, self.state.excluded)
+        ]
         return self.last_hits
 
     def _compute_confidence(self, active: Dict[str, object], hits: List[dict]) -> float:
@@ -343,61 +379,94 @@ class Agent:
 
         return out
 
+    def _pick_hit(self, query_text: str, hits: List[dict]) -> str:
+        """Select the top product from hits, using Tier-2 semantic re-ranking when ambiguous."""
+        if len(hits) > 1:
+            hits, used = self.semantic.rerank_candidates(query_text, hits)
+            if used:
+                self.tier2_used = True
+        return hits[0]["product_id"]
+
+    def _search_filtered(
+        self, query_text: str, filters: Dict[str, object], k: int = 15, apply_exclusions: bool = True
+    ) -> List[dict]:
+        excluded = self.state.excluded if apply_exclusions else {}
+        fetch_k = max(k, 50) if excluded else k
+        hits = self.tools.search(query_text, filters, k=fetch_k)
+        if not excluded:
+            return hits
+        return [h for h in hits if self._matches_filters(h, filters, excluded)]
+
     def finish(self) -> Optional[str]:
         active = self.state.active_filters()
         key = self._filter_key(active)
+        excl_key = self._excluded_key(self.state.excluded)
+        q = self._query_text()
 
         # Fast path: already matched a single SKU or covered complete shelf
-        if key == self.last_searched_key and self.last_hits:
-            if len(self.last_hits) == 1:
-                return self.last_hits[0]["product_id"]
-            ranked, used = self.semantic.rerank_candidates(self._query_text(), self.last_hits)
-            if used:
-                self.tier2_used = True
-            return ranked[0]["product_id"]
+        if key == self.last_searched_key and excl_key == self.last_excluded_key and self.last_hits:
+            return self._pick_hit(q, self.last_hits)
 
         # Tier-2 semantic slot recovery if category was missed completely by rules
-        q = self._query_text()
+        explicit_active = dict(active)
+        inferred_cats: List[str] = []
         if active.get("category") is None and q:
-            inferred_cat = self.semantic.infer_category(q)
-            if inferred_cat is not None:
-                active = dict(active, category=inferred_cat)
-                self.state.filters["category"] = inferred_cat
+            inferred_cats = self.semantic.infer_categories(q)
+            if inferred_cats:
+                active = dict(explicit_active, category=inferred_cats[0])
+                self.state.filters["category"] = inferred_cats[0]
                 self.tier2_used = True
 
         # Run final verification search with full request
         if active or q:
-            hits = self.tools.search(q, active, k=15)
+            hits = self._search_filtered(q, active, k=15)
             if hits:
-                if len(hits) > 1:
-                    hits, used = self.semantic.rerank_candidates(q, hits)
-                    if used:
-                        self.tier2_used = True
-                return hits[0]["product_id"]
+                return self._pick_hit(q, hits)
+
+        # Try runner-up Tier-2 categories with explicit user filters before relaxing anything
+        for alt_cat in inferred_cats[1:]:
+            trial = dict(explicit_active, category=alt_cat)
+            hits = self._search_filtered(q, trial, k=15)
+            if hits:
+                self.state.filters["category"] = alt_cat
+                self.tier2_used = True
+                return self._pick_hit(q, hits)
 
         # Tier-2 colour fallback if over-constrained or unparsed colour phrasing
         if active.get("colour") is None and q:
             inferred_col = self.semantic.infer_colour(q)
-            if inferred_col is not None:
+            if inferred_col is not None and inferred_col.lower() not in {
+                v.lower() for v in self.state.excluded.get("colour", set())
+            }:
                 trial = dict(active, colour=inferred_col)
-                hits = self.tools.search(q, trial, k=15)
+                hits = self._search_filtered(q, trial, k=15)
                 if hits:
+                    self.state.filters["colour"] = inferred_col
                     self.tier2_used = True
-                    return hits[0]["product_id"]
+                    return self._pick_hit(q, hits)
 
-        # Graceful fallback relaxation if an unseen edge case over-constrained search
-        relax_order = ("max_price", "brand", "size", "colour", "category")
+        # Graceful fallback relaxation: drop an unrequested Tier-2 category guess
+        # before dropping explicit colour or brand constraints.
+        relax_order = (
+            ("min_price", "max_price", "size", "category", "brand", "colour")
+            if inferred_cats
+            else ("min_price", "max_price", "brand", "size", "colour", "category")
+        )
         relaxed = dict(active)
         for drop in relax_order:
             if drop in relaxed:
                 relaxed.pop(drop)
-                hits = self.tools.search(q, relaxed, k=10)
+                if drop == "category" and inferred_cats:
+                    self.state.filters["category"] = None
+                hits = self._search_filtered(q, relaxed, k=10)
                 if hits:
-                    if len(hits) > 1:
-                        hits, used = self.semantic.rerank_candidates(q, hits)
-                        if used:
-                            self.tier2_used = True
-                    return hits[0]["product_id"]
+                    return self._pick_hit(q, hits)
+
+        # If exclusions over-constrained all searches, drop exclusions as last resort
+        if self.state.excluded:
+            hits = self._search_filtered(q, active, k=10, apply_exclusions=False)
+            if hits:
+                return self._pick_hit(q, hits)
 
         if self.last_hits:
             return self.last_hits[0]["product_id"]

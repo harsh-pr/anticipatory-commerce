@@ -132,6 +132,155 @@ class TestStreamingNLUAndAgent(unittest.TestCase):
         self.assertEqual(agent.finish(), "P0170")
         self.assertFalse(agent.tier2_used)
 
+    def test_explicit_colour_preserved_with_ambiguous_tier2_category(self):
+        by_id = {r["product_id"]: r for r in load_catalogue()}
+
+        for text in ("show me red shoes", "show me red footwear"):
+            tools = Tools()
+            agent = Agent(tools)
+            agent.start(f"ambig-{text}")
+            for w in text.split():
+                agent.observe(w)
+            pid = agent.finish()
+            self.assertIsNotNone(pid)
+            self.assertEqual(by_id[pid]["colour"], "red")
+            self.assertEqual(by_id[pid]["category"], "running shoes")
+            self.assertEqual(agent.state.filters["category"], "running shoes")
+            self.assertTrue(agent.tier2_used)
+
+        # If no inferred category supports explicit colour, drop inferred category before colour
+        tools_pink = Tools()
+        agent_pink = Agent(tools_pink)
+        agent_pink.start("pink-shoes")
+        for w in "show me pink shoes".split():
+            agent_pink.observe(w)
+        pid_pink = agent_pink.finish()
+        self.assertIsNotNone(pid_pink)
+        self.assertEqual(by_id[pid_pink]["colour"], "pink")
+        self.assertIsNone(agent_pink.state.filters["category"])
+
+        # Explicit Tier-1 category still outranks explicit colour when incompatible
+        tools_snk = Tools()
+        agent_snk = Agent(tools_snk)
+        agent_snk.start("red-sneakers")
+        for w in "show me red sneakers".split():
+            agent_snk.observe(w)
+        pid_snk = agent_snk.finish()
+        self.assertIsNotNone(pid_snk)
+        self.assertEqual(by_id[pid_snk]["category"], "sneakers")
+
+    def test_expanded_numeric_sizes(self):
+        self.assertEqual(self._parse("show me red running shoes uk 4").filters["size"], "4")
+        self.assertEqual(self._parse("need Pacevo sneakers size 12").filters["size"], "12")
+        self.assertEqual(self._parse("show me jeans waist 38").filters["size"], "38")
+        self.assertEqual(self._parse("black shirt 42 size").filters["size"], "42")
+        self.assertEqual(self._parse("jeans adtees waist chahiye").filters["size"], "38")
+        self.assertEqual(self._parse("running shoes uk7.5 under 3000").filters["size"], "7.5")
+        self.assertEqual(self._parse("running shoes size 8.5 under 3000").filters["size"], "8.5")
+
+        dyn_nlu = StreamingNLU(
+            brands={"Pacevo"},
+            categories={"sneakers"},
+            colours={"navy"},
+            numeric_sizes={"7.5", "29"},
+        )
+        st = ParseState()
+        for w in "navy sneakers 7.5".split():
+            dyn_nlu.feed_word(st, w)
+        self.assertEqual(st.filters["size"], "7.5")
+
+    def test_min_price_ranges_negations_and_retractions(self):
+        # min_price & price ranges
+        st = self._parse("show me white kurta above 1000")
+        self.assertEqual(st.filters["min_price"], 1000)
+        self.assertIsNone(st.filters["max_price"])
+
+        st_rng = self._parse("show me white kurta between 800 and 1200")
+        self.assertEqual(st_rng.filters["min_price"], 800)
+        self.assertEqual(st_rng.filters["max_price"], 1200)
+
+        st_max = self._parse("show me white kurta no more than 1200")
+        self.assertEqual(st_max.filters["max_price"], 1200)
+        self.assertIsNone(st_max.filters["min_price"])
+
+        # Agent respects min_price and exclusions at finish()
+        by_id = {r["product_id"]: r for r in load_catalogue()}
+        tools = Tools()
+        agent = Agent(tools)
+        agent.start("min-excl")
+        for w in "show me white kurta above 800 except Tanaro".split():
+            agent.observe(w)
+        pid = agent.finish()
+        self.assertIsNotNone(pid)
+        self.assertEqual(by_id[pid]["category"], "kurtas")
+        self.assertEqual(by_id[pid]["colour"], "white")
+        self.assertGreaterEqual(by_id[pid]["price"], 800)
+        self.assertNotEqual(by_id[pid]["brand"], "Tanaro")
+
+        # Negation clears previously matched colour if negated
+        st_neg = self._parse("show me white kurta, not white, blue")
+        self.assertEqual(st_neg.filters["colour"], "blue")
+        self.assertIn("white", st_neg.excluded["colour"])
+
+        # Slot retractions clear slots cleanly
+        st_ret = self._parse("show me red size M kurta under 1000, skip size, any colour, forget budget")
+        self.assertEqual(st_ret.filters["category"], "kurtas")
+        self.assertIsNone(st_ret.filters["size"])
+        self.assertIsNone(st_ret.filters["colour"])
+        self.assertIsNone(st_ret.filters["max_price"])
+
+    def test_round2_unseen_schema_and_runtime_catalogue_path(self):
+        import csv
+        import tempfile
+        from pathlib import Path
+        import search
+
+        r2_nlu = StreamingNLU(
+            brands={"Zyntra"},
+            categories={"belts", "accessories"},
+            colours={"purple"},
+            extra_sizes={"Free Size", "3XL"},
+        )
+        st = ParseState()
+        for w in "show me violet Zyntra belt free size under 900".split():
+            r2_nlu.feed_word(st, w)
+        self.assertEqual(st.filters["category"], "belts")
+        self.assertEqual(st.filters["colour"], "purple")
+        self.assertEqual(st.filters["brand"], "Zyntra")
+        self.assertEqual(st.filters["size"], "Free Size")
+        self.assertEqual(st.filters["max_price"], 900)
+
+        # Ensure runtime change to search.CATALOGUE_PATH is respected when catalogue_path is omitted
+        orig_path = search.CATALOGUE_PATH
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_csv = Path(tmpdir) / "catalogue.csv"
+            with open(tmp_csv, "w", newline="", encoding="utf-8") as fh:
+                writer = csv.writer(fh)
+                writer.writerow(["product_id", "title", "brand", "category", "colour", "size", "price", "description"])
+                writer.writerow(["R2001", "Zyntra Leather Belt, Purple", "Zyntra", "belts", "purple", "Free Size", "799", "Leather belt by Zyntra in purple."])
+            try:
+                search.CATALOGUE_PATH = tmp_csv
+                ag = Agent(Tools())
+                self.assertIn("belts", ag.nlu.categories)
+                self.assertIn("purple", ag.nlu.colours)
+                self.assertEqual(ag.nlu.phrase_table[("belt",)], ("category", "belts"))
+                self.assertEqual(ag.nlu.phrase_table[("free", "size")], ("size", "Free Size"))
+            finally:
+                search.CATALOGUE_PATH = orig_path
+
+    def test_one_char_typos_and_transpositions(self):
+        self.assertEqual(self._parse("red geans").filters["category"], "jeans")
+        self.assertEqual(self._parse("red geans").filters["colour"], "red")
+        self.assertEqual(self._parse("blue jaens").filters["category"], "jeans")
+        self.assertEqual(self._parse("whiet shert").filters["category"], "shirts")
+        self.assertEqual(self._parse("whiet shert").filters["colour"], "white")
+        self.assertEqual(self._parse("black jckaet").filters["category"], "jackets")
+        self.assertEqual(self._parse("snikers under 3000").filters["category"], "sneakers")
+        self.assertEqual(self._parse("pinc kurta").filters["colour"], "pink")
+        self.assertIsNone(self._parse("short sleeve tee").filters["size"])
+        self.assertEqual(self._parse("short sleeve tee").filters["category"], "t-shirts")
+        self.assertEqual(self._parse("kurta except strido").excluded["brand"], {"Strydo"})
+
 
 if __name__ == "__main__":
     unittest.main()

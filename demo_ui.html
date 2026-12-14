@@ -3,179 +3,1261 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>MidCue — Live Streaming Anticipatory Commerce Demo</title>
+<title>MidCue — Anticipatory Commerce Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --bg: #0b1020; --card: #141b33; --border: #263159;
-    --text: #eef2ff; --muted: #94a3b8; --accent: #38bdf8;
-    --green: #22c55e; --amber: #f59e0b; --red: #ef4444;
+    --bg: #050506;
+    --bg-card: rgba(16, 16, 18, 0.78);
+    --bg-elevated: #141417;
+    --bg-inset: #0b0b0d;
+    --bg-hover: #1d1d21;
+    --text: #fafafa;
+    --text-2: #a1a1aa;
+    --text-muted: #71717a;
+    --text-dim: #52525b;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hover: rgba(255, 255, 255, 0.22);
+    --border-strong: rgba(255, 255, 255, 0.55);
+    --accent: #fafafa;
+    --accent-fg: #09090b;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
-  * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, sans-serif; }
-  body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
-  .wrap { max-width: 1100px; margin: 0 auto; }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
-  h1 { margin: 0; font-size: 24px; }
-  .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
-  .metrics { display: flex; gap: 10px; flex-wrap: wrap; }
-  .pill { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; font-size: 12px; }
-  .pill b { color: var(--green); font-size: 14px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
-  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  button { cursor: pointer; border: 1px solid var(--border); background: #1c2547; color: var(--text); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
-  button:hover { border-color: var(--accent); }
-  button:disabled { opacity: 0.6; cursor: wait; }
-  button.primary { background: var(--accent); color: #061224; font-weight: 600; border: none; }
-  button.secondary { background: #162a45; border-color: #2f5580; color: #bae6fd; font-weight: 600; }
-  button.mic.active { background: var(--red); color: #fff; border: none; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  input[type=text] { flex: 1; min-width: 260px; background: #0d1428; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: var(--text); font-size: 14px; }
-  .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
-  @media (max-width: 840px) { .grid { grid-template-columns: 1fr; } }
-  .stream-box { min-height: 74px; background: #0d1428; border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
-  .tok { padding: 4px 8px; border-radius: 6px; background: #1a2342; font-size: 14px; }
-  .tok.commit { background: rgba(34, 197, 94, 0.2); border: 1px solid var(--green); color: #bbf7d0; font-weight: 600; }
-  .tok.corr { background: rgba(245, 158, 11, 0.2); border: 1px solid var(--amber); color: #fde68a; }
-  .slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
-  .slot { background: #0d1428; border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
-  .slot .k { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-  .slot .v { font-size: 14px; font-weight: 600; margin-top: 3px; color: var(--accent); }
-  .bar-bg { height: 12px; background: #0d1428; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); margin-top: 6px; }
-  .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--amber), var(--green)); transition: width 0.15s; }
-  .prod { background: #0d1428; border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 10px; }
-  .prod.won { border-color: var(--green); }
-  .label { font-size: 12px; color: var(--muted); }
-  .title { font-size: 15px; font-weight: 600; margin: 4px 0; }
-  .bench-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px; }
-  @media (max-width: 840px) { .bench-grid { grid-template-columns: repeat(2, 1fr); } }
-  .bench-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  button.secondary.active { background: var(--accent); color: #061224; border-color: var(--accent); }
-  .cat-facets { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-  .cat-facet-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
-  .cat-facet-lbl { color: var(--muted); min-width: 72px; font-weight: 600; font-size: 11px; text-transform: uppercase; }
-  .chip { background: #0d1428; border: 1px solid var(--border); color: var(--text); border-radius: 999px; padding: 3px 9px; font-size: 11px; cursor: pointer; }
-  .chip:hover { border-color: var(--accent); }
-  .chip.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #e0f2fe; font-weight: 600; }
-  .cat-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
-  .cat-filters select, .cat-filters input[type=number] { background: #0d1428; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--text); font-size: 12px; }
-  .cat-filters input[type=text] { min-width: 200px; padding: 7px 10px; font-size: 12px; }
-  .cat-table-wrap { max-height: 220px; overflow-y: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; background: #0d1428; }
-  table.cat-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  table.cat-table th { position: sticky; top: 0; background: #141b33; color: var(--muted); text-align: left; padding: 8px 10px; font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--border); z-index: 1; }
-  table.cat-table td { padding: 7px 10px; border-bottom: 1px solid rgba(38, 49, 89, 0.55); vertical-align: top; }
-  table.cat-table tr:hover td { background: rgba(56, 189, 248, 0.06); }
-  .cat-desc { color: var(--muted); font-size: 11px; margin-top: 2px; }
-  .cat-actions { display: flex; gap: 5px; white-space: nowrap; }
-  .cat-actions button { padding: 4px 8px; font-size: 11px; }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    height: 100vh;
+    background:
+      radial-gradient(ellipse 75% 45% at 50% -8%, rgba(255, 255, 255, 0.065), transparent 70%),
+      var(--bg);
+    color: var(--text);
+    padding: clamp(12px, 2vh, 22px) clamp(16px, 3vw, 28px);
+    overflow: hidden;
+    position: relative;
+  }
+
+  body.drawer-open {
+    height: auto;
+    min-height: 100vh;
+    padding-bottom: 44px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  @media (max-width: 880px), (max-height: 600px) {
+    body {
+      height: auto;
+      min-height: 100vh;
+      padding-bottom: 36px;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+  }
+
+  /* Subtle hairline background grid */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.024) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 10%, #000 30%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 10%, #000 30%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Subtle monochrome cursor spotlight */
+  .cursor-glow {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 440px;
+    height: 440px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.04), transparent 68%);
+    pointer-events: none;
+    transform: translate3d(-999px, -999px, 0);
+    will-change: transform;
+    z-index: 0;
+  }
+
+  .wrap {
+    max-width: 1160px;
+    height: 100%;
+    margin: 0 auto;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.drawer-open .wrap {
+    height: auto;
+  }
+
+  @media (max-width: 880px), (max-height: 600px) {
+    .wrap {
+      height: auto;
+    }
+  }
+
+  /* Entrance animations */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes panelIn {
+    from { opacity: 0; transform: translateY(-8px) scale(0.99); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes tokIn {
+    from { opacity: 0; transform: translateY(6px) scale(0.95); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes slotPulse {
+    0% { transform: scale(1); border-color: rgba(255, 255, 255, 0.65); background: rgba(255, 255, 255, 0.09); }
+    100% { transform: scale(1); border-color: var(--border-hover); background: var(--bg-inset); }
+  }
+
+  @keyframes resultReveal {
+    0% { opacity: 0.72; transform: translateY(4px); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes micPulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.45); }
+    70% { box-shadow: 0 0 0 10px rgba(255, 255, 255, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+  }
+
+  .anim-in {
+    opacity: 0;
+    animation: fadeUp 0.55s var(--ease) forwards;
+  }
+  .delay-1 { animation-delay: 0.05s; }
+  .delay-2 { animation-delay: 0.12s; }
+  .delay-3 { animation-delay: 0.19s; }
+
+  /* Header */
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 18px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .brand-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-2);
+    margin-bottom: 8px;
+  }
+
+  .brand-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
+  }
+
+  h1 {
+    font-size: clamp(22px, 3vw, 28px);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    background: linear-gradient(180deg, #ffffff 0%, #a1a1aa 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .sub {
+    color: var(--text-2);
+    font-size: 13.5px;
+    margin-top: 6px;
+    line-height: 1.45;
+  }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(105px, auto));
+    gap: 8px;
+  }
+
+  @media (max-width: 720px) {
+    .metrics {
+      width: 100%;
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .kpi {
+    background: var(--bg-card);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    transition: border-color 0.25s var(--ease), transform 0.25s var(--ease);
+  }
+
+  .kpi:hover {
+    border-color: var(--border-hover);
+    transform: translateY(-2px);
+  }
+
+  .kpi-label {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .kpi-val {
+    font-family: var(--font-mono);
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text);
+    margin-top: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kpi-sub {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-muted);
+    margin-top: 1px;
+  }
+
+  /* Glass cards */
+  .card {
+    background: var(--bg-card);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+    transition: border-color 0.28s var(--ease), box-shadow 0.28s var(--ease);
+  }
+
+  .card:hover {
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  .card-reveal {
+    animation: panelIn 0.35s var(--ease) forwards;
+  }
+
+  .section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+
+  .step-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 6px;
+  }
+
+  /* Presets */
+  .presets-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .presets-lbl {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-right: 2px;
+    font-weight: 500;
+  }
+
+  .presets {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    font-family: var(--font-sans);
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text-2);
+    border-radius: 9px;
+    padding: 8px 13px;
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s var(--ease), transform 0.18s var(--ease);
+  }
+
+  button:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--border-hover);
+    color: var(--text);
+    transform: translateY(-1px);
+  }
+
+  button:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: wait;
+  }
+
+  .presets button {
+    padding: 6px 11px;
+    font-size: 12px;
+    border-radius: 999px;
+    background: transparent;
+  }
+
+  .presets button.active {
+    background: var(--text);
+    color: var(--accent-fg);
+    border-color: var(--text);
+    font-weight: 600;
+  }
+
+  button.primary {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border-color: var(--accent);
+    font-weight: 600;
+    padding: 10px 16px;
+    font-size: 13px;
+  }
+
+  button.primary:hover:not(:disabled) {
+    background: #e4e4e7;
+    border-color: #e4e4e7;
+    color: var(--accent-fg);
+    box-shadow: 0 4px 18px rgba(255, 255, 255, 0.14);
+  }
+
+  button.secondary {
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+
+  button.secondary.active {
+    background: var(--text);
+    color: var(--accent-fg);
+    border-color: var(--text);
+    font-weight: 600;
+  }
+
+  button.mic {
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+
+  button.mic.active {
+    background: var(--text);
+    color: var(--accent-fg);
+    border-color: var(--text);
+    font-weight: 600;
+    animation: micPulse 1.6s infinite;
+  }
+
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  input[type="text"],
+  input[type="number"],
+  select {
+    font-family: var(--font-sans);
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  }
+
+  input[type="text"]:focus,
+  input[type="number"]:focus,
+  select:focus {
+    border-color: var(--border-strong);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
+  }
+
+  .query-wrap {
+    flex: 1;
+    min-width: 260px;
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  #query {
+    width: 100%;
+    padding: 11px 72px 11px 14px;
+    font-size: 14px;
+  }
+
+  .clear-btn {
+    position: absolute;
+    right: 6px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    border-radius: 7px;
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+
+  .clear-btn:hover:not(:disabled) {
+    color: var(--text);
+    border-color: var(--border-hover);
+    transform: none;
+  }
+
+  .console-meta {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .voice-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .voice-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: background 0.25s, box-shadow 0.25s;
+  }
+
+  .voice-dot.live {
+    background: var(--text);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
+  }
+
+  /* Custom monochrome range slider */
+  .waste-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 110px;
+    height: 4px;
+    border-radius: 999px;
+    background: #27272a;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #fafafa;
+    border: 2px solid #09090b;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+    transition: transform 0.15s var(--ease);
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.15);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #fafafa;
+    border: 2px solid #09090b;
+  }
+
+  .waste-badge {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 8px;
+    min-width: 26px;
+    text-align: center;
+  }
+
+  /* Main split workspace */
+  .grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .grid > .card {
+    margin-bottom: 0;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  @media (max-width: 880px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Word stream */
+  .stream-box {
+    min-height: 76px;
+    flex: 1;
+    overflow-y: auto;
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    align-content: flex-start;
+  }
+
+  .stream-empty {
+    color: var(--text-dim);
+    font-size: 13px;
+    margin: auto 4px;
+  }
+
+  .tok {
+    padding: 5px 10px;
+    border-radius: 7px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 13.5px;
+    animation: tokIn 0.22s var(--ease) forwards;
+    will-change: transform, opacity;
+  }
+
+  .tok.corr {
+    background: transparent;
+    border: 1px dashed rgba(255, 255, 255, 0.36);
+    color: var(--text-2);
+    font-style: italic;
+  }
+
+  .tok.commit {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--accent-fg);
+    font-weight: 600;
+    box-shadow: 0 0 18px rgba(255, 255, 255, 0.2);
+  }
+
+  /* Filter slots */
+  .slots {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  @media (max-width: 600px) {
+    .slots {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .slot {
+    min-width: 0;
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 10px;
+    transition: border-color 0.25s var(--ease), background 0.25s var(--ease);
+  }
+
+  .slot.filled {
+    border-color: var(--border-hover);
+  }
+
+  .slot.pulse {
+    animation: slotPulse 0.55s var(--ease);
+  }
+
+  .slot .k {
+    font-size: 10px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+  }
+
+  .slot .v {
+    font-size: 13.5px;
+    font-weight: 600;
+    margin-top: 5px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .slot .v.empty {
+    color: var(--text-dim);
+    font-weight: 400;
+  }
+
+  /* Readiness bar */
+  .meter-wrap {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  .meter-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+
+  .meter-title {
+    color: var(--text-2);
+    font-weight: 500;
+  }
+
+  .meter-status {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-2);
+    text-align: right;
+  }
+
+  .bar-bg {
+    height: 6px;
+    background: var(--bg-inset);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    margin-top: 8px;
+  }
+
+  .bar-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #71717a 0%, #fafafa 100%);
+    transition: width 0.28s var(--ease);
+  }
+
+  /* Comparison cards */
+  .prod-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .prod {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 15px 16px;
+    transition: border-color 0.3s var(--ease), background 0.3s var(--ease), box-shadow 0.3s var(--ease);
+  }
+
+  .prod.won {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 100%);
+    border-color: var(--border-strong);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    animation: resultReveal 0.35s var(--ease);
+  }
+
+  .prod.muted-card {
+    opacity: 0.82;
+  }
+
+  .prod-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .agent-name {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-2);
+    font-weight: 600;
+  }
+
+  .status-pill {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    background: var(--bg-elevated);
+  }
+
+  .prod.won .status-pill {
+    background: var(--text);
+    color: var(--accent-fg);
+    border-color: var(--text);
+    font-weight: 600;
+  }
+
+  .title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.38;
+    color: var(--text);
+    letter-spacing: -0.01em;
+  }
+
+  .prod-meta {
+    margin-top: 7px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    line-height: 1.45;
+  }
+
+  .prod.won .prod-meta {
+    color: var(--text-2);
+  }
+
+  .label {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  /* Benchmark grid */
+  .bench-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  @media (max-width: 840px) {
+    .bench-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .bench-tags {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+
+  .tag-pill {
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 7px 12px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+
+  .tag-pill b {
+    font-family: var(--font-mono);
+    color: var(--text);
+    margin: 0 4px;
+  }
+
+  /* Catalogue drawer (clean 4-column layout + single-tab facet bar) */
+  .cat-toolbar {
+    display: grid;
+    grid-template-columns: 1.8fr repeat(4, minmax(115px, 1fr)) 92px;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  @media (max-width: 960px) {
+    .cat-toolbar {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .cat-toolbar input[type="text"] {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .cat-toolbar input[type="text"],
+  .cat-toolbar input[type="number"],
+  .cat-toolbar select {
+    width: 100%;
+    padding: 8px 11px;
+    font-size: 12.5px;
+  }
+
+  .cat-tab-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+
+  .cat-tab-lbl {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-right: 4px;
+  }
+
+  .cat-tab {
+    padding: 4px 10px;
+    font-size: 11.5px;
+    border-radius: 999px;
+    background: transparent;
+  }
+
+  .cat-tab.active {
+    background: var(--text);
+    color: var(--accent-fg);
+    border-color: var(--text);
+    font-weight: 600;
+  }
+
+  .cat-facets {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+    padding: 10px 12px;
+    background: var(--bg-inset);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .chip {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .chip:hover {
+    border-color: var(--border-hover);
+    color: var(--text);
+  }
+
+  .chip.active {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--accent-fg);
+    font-weight: 600;
+  }
+
+  .cat-table-wrap {
+    max-height: 380px;
+    overflow-y: auto;
+    margin-top: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-inset);
+  }
+
+  table.cat-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  table.cat-table th {
+    position: sticky;
+    top: 0;
+    background: #121215;
+    color: var(--text-muted);
+    text-align: left;
+    padding: 10px 14px;
+    font-size: 10.5px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+    z-index: 1;
+  }
+
+  table.cat-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+    vertical-align: middle;
+    color: var(--text-2);
+  }
+
+  table.cat-table tr:hover td {
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  .cat-prod-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .cat-id {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-2);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 7px;
+  }
+
+  .cat-title {
+    color: var(--text);
+    font-weight: 600;
+    font-size: 13.5px;
+  }
+
+  .cat-desc {
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.45;
+    margin-top: 4px;
+  }
+
+  .cat-attrs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .attr-pill {
+    font-size: 11px;
+    color: var(--text-2);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+
+  .attr-pill b {
+    font-family: var(--font-mono);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .cat-price {
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .cat-actions {
+    display: flex;
+    gap: 6px;
+    white-space: nowrap;
+    justify-content: flex-end;
+  }
+
+  .cat-actions button {
+    padding: 6px 11px;
+    font-size: 11.5px;
+    border-radius: 7px;
+  }
+
+  /* Custom subtle dark scrollbar */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.25); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+    .cursor-glow { display: none; }
+  }
 </style>
 </head>
 <body>
+<div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
+
 <div class="wrap">
-  <header>
+  <header class="anim-in">
     <div>
-      <h1>MidCue — Anticipatory Commerce Agent</h1>
-      <div class="sub">Predicts shopping filters word-by-word, guards against corrections, and commits early with 0 wrong commits.</div>
+      <div class="brand-kicker"><span class="brand-dot"></span>MidCue · Streaming NLU Engine</div>
+      <h1>Anticipatory Commerce Agent</h1>
+      <div class="sub">Extracts shopping filters word-by-word, guards against mid-request corrections, and commits early only when safe.</div>
     </div>
     <div class="metrics">
-      <div class="pill">Score <b id="hdrScore">--</b> <span class="label" id="hdrBaseScore"></span></div>
-      <div class="pill">Accuracy <b id="hdrAcc">--</b> <span class="label" id="hdrBaseAcc"></span></div>
-      <div class="pill">Wrong Commits <b id="hdrWrong">--</b></div>
-      <div class="pill">Wasted Searches <b id="hdrWaste">--</b></div>
+      <div class="kpi">
+        <div class="kpi-label">Score</div>
+        <div class="kpi-val" id="hdrScore">--</div>
+        <div class="kpi-sub" id="hdrBaseScore">base --</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Accuracy</div>
+        <div class="kpi-val" id="hdrAcc">--</div>
+        <div class="kpi-sub" id="hdrBaseAcc">base --</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Wrong Commits</div>
+        <div class="kpi-val" id="hdrWrong">--</div>
+        <div class="kpi-sub">penalty -1.0 each</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Wasted Searches</div>
+        <div class="kpi-val" id="hdrWaste">--</div>
+        <div class="kpi-sub">per request</div>
+      </div>
     </div>
   </header>
 
-  <div class="card">
-    <div class="presets" id="presets"></div>
+  <section class="card anim-in delay-1">
+    <div class="presets-wrap">
+      <span class="presets-lbl">Scenarios</span>
+      <div class="presets" id="presets"></div>
+    </div>
+
     <div class="row">
-      <input id="query" type="text" value="hi, I want Loomsy navy blue casual sneakers within forty five hundred, size 7 if you have it" />
+      <div class="query-wrap">
+        <input
+          id="query"
+          type="text"
+          value="hi, I want Loomsy navy blue casual sneakers within forty five hundred, size 7 if you have it"
+          placeholder="Type or speak a shopping request..."
+          onkeydown="if (event.key === 'Enter') runStream()"
+        />
+        <button type="button" class="clear-btn" id="clearQueryBtn" onclick="clearQuery()" title="Clear text bar">Clear</button>
+      </div>
       <button class="primary" onclick="runStream()">Stream Words</button>
       <button class="mic" id="micBtn" onclick="toggleMic()">Speak (Voice)</button>
       <button class="secondary" id="benchBtn" onclick="runBenchmark()">Run Benchmark</button>
       <button class="secondary" id="catBtn" onclick="toggleCatalogue()">Browse Catalogue</button>
-      <label class="label">Max wasted searches:
+    </div>
+
+    <div class="console-meta">
+      <div class="voice-status">
+        <span class="voice-dot" id="voiceDot"></span>
+        <span id="voiceStatus">Voice ready (Whisper GPU with continuous browser fallback).</span>
+      </div>
+      <label class="waste-control" title="0 waits for a commit-safe tail; higher values allow mid-stream speculative searches">
+        <span>Max wasted searches</span>
         <input id="waste" type="range" min="0" max="4" value="0" oninput="document.getElementById('wasteVal').textContent=this.value" />
-        <b id="wasteVal">0</b>
+        <span class="waste-badge" id="wasteVal">0</span>
       </label>
     </div>
-    <div class="label" id="voiceStatus" style="margin-top:8px;">Voice ready (Whisper GPU with continuous browser fallback).</div>
-  </div>
+  </section>
 
-  <div class="card" id="catCard" style="display:none;">
+  <section class="card card-reveal" id="catCard" style="display:none;">
     <div class="row" style="justify-content:space-between;">
       <div>
-        <span style="font-weight:600; font-size:14px;" id="catHeader">Catalogue Browser</span>
-        <span class="label" id="catCount" style="margin-left:8px;"></span>
+        <span style="font-weight:600; font-size:15px;" id="catHeader">Catalogue Browser</span>
+        <span class="label" id="catCount" style="margin-left:10px; font-family:var(--font-mono);"></span>
       </div>
       <div class="row" style="gap:6px;">
-        <button onclick="clearCatFilters()" style="padding:5px 10px; font-size:12px;">Clear Filters</button>
-        <button onclick="toggleCatalogue(false)" style="padding:5px 10px; font-size:12px;">Hide</button>
+        <button onclick="clearCatFilters()" style="padding:6px 11px; font-size:12px;">Reset Filters</button>
+        <button onclick="toggleCatalogue(false)" style="padding:6px 11px; font-size:12px;">Hide</button>
       </div>
     </div>
-    <div class="cat-facets" id="catFacets"></div>
-    <div class="cat-filters">
-      <input id="catSearch" type="text" placeholder="Search ID, title, brand, colour, description..." oninput="renderCatalogueRows()" />
+
+    <div class="cat-toolbar">
+      <input id="catSearch" type="text" placeholder="Search by ID, name, brand, or description..." oninput="renderCatalogueRows()" />
       <select id="catCat" onchange="onCatSelectChange()"><option value="">All Categories</option></select>
       <select id="catBrand" onchange="onCatSelectChange()"><option value="">All Brands</option></select>
       <select id="catColour" onchange="onCatSelectChange()"><option value="">All Colours</option></select>
       <select id="catSize" onchange="onCatSelectChange()"><option value="">All Sizes</option></select>
-      <input id="catMaxPrice" type="number" min="0" step="100" placeholder="Max ₹" style="width:92px;" oninput="renderCatalogueRows()" />
+      <input id="catMaxPrice" type="number" min="0" step="100" placeholder="Max ₹" oninput="renderCatalogueRows()" />
     </div>
+
+    <div class="cat-tab-bar" id="catTabBar">
+      <span class="cat-tab-lbl">Quick chips:</span>
+      <button type="button" class="cat-tab" data-tab="category" onclick="setFacetTab('category')">Categories</button>
+      <button type="button" class="cat-tab" data-tab="brand" onclick="setFacetTab('brand')">Brands</button>
+      <button type="button" class="cat-tab" data-tab="colour" onclick="setFacetTab('colour')">Colours</button>
+      <button type="button" class="cat-tab" data-tab="size" onclick="setFacetTab('size')">Sizes</button>
+    </div>
+    <div class="cat-facets" id="catFacets" style="display:none;"></div>
+
     <div class="cat-table-wrap">
       <table class="cat-table">
         <thead>
           <tr>
-            <th>ID</th>
-            <th>Product &amp; Description</th>
-            <th>Brand</th>
-            <th>Category</th>
-            <th>Colour</th>
-            <th>Size</th>
-            <th>Price</th>
-            <th>Test</th>
+            <th>Product</th>
+            <th>Details</th>
+            <th style="text-align:right;">Price</th>
+            <th style="text-align:right;">Test Query</th>
           </tr>
         </thead>
         <tbody id="catBody"></tbody>
       </table>
     </div>
-    <div class="label" id="catFooter" style="margin-top:8px; display:flex; justify-content:space-between; align-items:center;"></div>
-  </div>
+    <div class="label" id="catFooter" style="margin-top:10px; display:flex; justify-content:space-between; align-items:center;"></div>
+  </section>
 
-  <div class="card" id="benchCard" style="display:none;">
+  <section class="card card-reveal" id="benchCard" style="display:none;">
     <div class="row" style="justify-content:space-between;">
-      <div class="label" id="benchHeader">Benchmark Results</div>
-      <div class="label" id="benchLatency"></div>
+      <div class="section-title" id="benchHeader">Benchmark Results</div>
+      <div class="row" style="gap:10px;">
+        <div class="label" style="font-family:var(--font-mono);" id="benchLatency"></div>
+        <button type="button" onclick="hideBenchmark()" style="padding:5px 10px; font-size:12px;">Hide</button>
+      </div>
     </div>
     <div class="bench-grid" id="benchGrid"></div>
     <div class="bench-tags" id="benchTags"></div>
-  </div>
+  </section>
 
-  <div class="grid">
-    <div class="card">
-      <div class="label">Incoming Word Stream</div>
-      <div class="stream-box" id="stream"></div>
+  <main class="grid anim-in delay-2">
+    <section class="card">
+      <div class="section-head">
+        <div class="section-title"><span class="step-num">01</span> Live Word Stream &amp; Filters</div>
+        <span class="label" style="font-family:var(--font-mono);" id="streamProgress">Idle</span>
+      </div>
+
+      <div class="stream-box" id="stream">
+        <span class="stream-empty">Choose a scenario or enter a request, then press Stream Words.</span>
+      </div>
+
       <div class="slots" id="slots"></div>
-      <div style="margin-top:14px;">
-        <div class="row" style="justify-content:space-between;">
-          <span class="label">Commit Confidence</span>
-          <span id="confText" class="label">0.00 | Searches: 0</span>
+
+      <div class="meter-wrap">
+        <div class="meter-head">
+          <span class="meter-title">Commit Confidence</span>
+          <span id="confText" class="meter-status">0.00 · Searches: 0</span>
         </div>
         <div class="bar-bg"><div class="bar-fill" id="confBar"></div></div>
       </div>
-    </div>
+    </section>
 
-    <div class="card">
-      <div class="label">Agent vs. Baseline Comparison</div>
-      <div class="prod" id="agentBox">
-        <div class="label">MidCue Agent</div>
-        <div class="title" id="agentTitle">Waiting for stream...</div>
-        <div class="label" id="agentMeta"></div>
+    <section class="card anim-in delay-3">
+      <div class="section-head">
+        <div class="section-title"><span class="step-num">02</span> Agent vs. Baseline</div>
+        <span class="label">Side-by-side result</span>
       </div>
-      <div class="prod" id="baseBox">
-        <div class="label">Starter Baseline (waits until end)</div>
-        <div class="title" id="baseTitle">—</div>
-        <div class="label" id="baseMeta"></div>
+
+      <div class="prod-list">
+        <div class="prod" id="agentBox">
+          <div>
+            <div class="prod-top">
+              <span class="agent-name">MidCue Agent</span>
+              <span class="status-pill" id="agentBadge">Waiting</span>
+            </div>
+            <div class="title" id="agentTitle">Ready to stream</div>
+          </div>
+          <div class="prod-meta" id="agentMeta">Streams word-by-word and commits early only when a single SKU is safe.</div>
+        </div>
+
+        <div class="prod muted-card" id="baseBox">
+          <div>
+            <div class="prod-top">
+              <span class="agent-name">Starter Baseline</span>
+              <span class="status-pill" id="baseBadge">End-of-stream</span>
+            </div>
+            <div class="title" id="baseTitle">—</div>
+          </div>
+          <div class="prod-meta" id="baseMeta">Waits for all words to arrive before running a single exact search.</div>
+        </div>
       </div>
-    </div>
-  </div>
+    </section>
+  </main>
 </div>
 
 <script>
@@ -192,6 +1274,34 @@ let pcmTotalSamples = 0;
 let transcribeTimer = null;
 let transcribeBusy = false;
 let lastTranscript = '';
+let prevSlotSnapshot = {};
+
+// Subtle monochrome cursor spotlight
+(() => {
+  const glow = document.getElementById('cursorGlow');
+  if (!glow || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let tx = -999, ty = -999, cx = -999, cy = -999, rafId = null;
+  const tick = () => {
+    cx += (tx - cx) * 0.14;
+    cy += (ty - cy) * 0.14;
+    glow.style.transform = `translate3d(${cx - 220}px, ${cy - 220}px, 0)`;
+    if (Math.abs(tx - cx) > 0.5 || Math.abs(ty - cy) > 0.5) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = null;
+    }
+  };
+  document.addEventListener('mousemove', (e) => {
+    tx = e.clientX;
+    ty = e.clientY;
+    if (cx < -500) { cx = tx; cy = ty; }
+    if (!rafId) rafId = requestAnimationFrame(tick);
+  }, { passive: true });
+})();
+
+function formatTagLabel(tag) {
+  return String(tag || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
 
 async function loadPresets() {
   const res = await fetch('/api/presets');
@@ -201,21 +1311,91 @@ async function loadPresets() {
   if (data.presets.length > 0) {
     document.getElementById('query').value = data.presets[0].text;
   }
-  data.presets.forEach(p => {
+  data.presets.forEach((p, idx) => {
     const b = document.createElement('button');
     b.textContent = p.label;
-    b.onclick = () => { document.getElementById('query').value = p.text; runStream(); };
+    if (idx === 0) b.classList.add('active');
+    b.onclick = () => {
+      box.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      document.getElementById('query').value = p.text;
+      runStream();
+    };
     box.appendChild(b);
   });
 }
 
+function clearQuery() {
+  if (timer) { clearInterval(timer); timer = null; }
+  const q = document.getElementById('query');
+  q.value = '';
+  q.focus();
+  document.getElementById('presets').querySelectorAll('button').forEach(x => x.classList.remove('active'));
+  document.getElementById('stream').innerHTML =
+    '<span class="stream-empty">Choose a scenario or enter a request, then press Stream Words.</span>';
+  document.getElementById('streamProgress').textContent = 'Idle';
+  prevSlotSnapshot = {};
+  renderSlots({});
+  document.getElementById('confBar').style.width = '0%';
+  document.getElementById('confText').textContent = '0.00 · Searches: 0';
+  document.getElementById('agentBox').classList.remove('won');
+  document.getElementById('agentBadge').textContent = 'Waiting';
+  document.getElementById('agentTitle').textContent = 'Ready to stream';
+  document.getElementById('agentMeta').textContent =
+    'Streams word-by-word and commits early only when a single SKU is safe.';
+  document.getElementById('baseBadge').textContent = 'End-of-stream';
+  document.getElementById('baseTitle').textContent = '—';
+  document.getElementById('baseMeta').textContent =
+    'Waits for all words to arrive before running a single exact search.';
+}
+
+function syncScrollLock() {
+  const catOpen = document.getElementById('catCard').style.display !== 'none';
+  const benchOpen = document.getElementById('benchCard').style.display !== 'none';
+  document.body.classList.toggle('drawer-open', catOpen || benchOpen);
+}
+
+function hideBenchmark() {
+  document.getElementById('benchCard').style.display = 'none';
+  syncScrollLock();
+}
+
 function renderSlots(filters) {
-  const keys = ['category', 'colour', 'size', 'brand', 'max_price'];
+  const minP = filters && filters.min_price != null ? String(filters.min_price) : null;
+  const maxP = filters && filters.max_price != null ? String(filters.max_price) : null;
+  let priceLabel = 'Max Price';
+  let priceVal = '—';
+  if (minP != null && maxP != null) {
+    priceLabel = 'Price Range';
+    priceVal = `₹${minP}–₹${maxP}`;
+  } else if (minP != null) {
+    priceLabel = 'Min Price';
+    priceVal = `≥₹${minP}`;
+  } else if (maxP != null) {
+    priceVal = `₹${maxP}`;
+  }
+
+  const specs = [
+    ['category', 'Category', null],
+    ['colour', 'Colour', null],
+    ['size', 'Size', null],
+    ['brand', 'Brand', null],
+    ['price', priceLabel, priceVal],
+  ];
   const el = document.getElementById('slots');
-  el.innerHTML = keys.map(k => {
-    const val = filters && filters[k] != null ? (k === 'max_price' ? '₹' + filters[k] : filters[k]) : '—';
-    return `<div class="slot"><div class="k">${k}</div><div class="v">${val}</div></div>`;
+  const nextSnapshot = {};
+  el.innerHTML = specs.map(([k, label, overrideVal]) => {
+    const val = overrideVal !== null
+      ? overrideVal
+      : (filters && filters[k] != null ? String(filters[k]) : '—');
+    const isFilled = val !== '—';
+    nextSnapshot[k] = val;
+    const changed = prevSlotSnapshot[k] !== undefined && prevSlotSnapshot[k] !== val && isFilled;
+    const cls = 'slot' + (isFilled ? ' filled' : '') + (changed ? ' pulse' : '');
+    const vCls = 'v' + (!isFilled ? ' empty' : '');
+    return `<div class="${cls}"><div class="k">${label}</div><div class="${vCls}" title="${escHtml(val)}">${escHtml(val)}</div></div>`;
   }).join('');
+  prevSlotSnapshot = nextSnapshot;
 }
 
 async function runBenchmark(showCard = true) {
@@ -237,32 +1417,37 @@ async function runBenchmark(showCard = true) {
     }
 
     document.getElementById('hdrScore').textContent = d.score.toFixed(1);
-    document.getElementById('hdrBaseScore').textContent = `(base ${d.baseline_score.toFixed(1)})`;
+    document.getElementById('hdrBaseScore').textContent = `base ${d.baseline_score.toFixed(1)}`;
     document.getElementById('hdrAcc').textContent = `${(d.accuracy * 100).toFixed(1)}%`;
-    document.getElementById('hdrBaseAcc').textContent = `(base ${(d.baseline_accuracy * 100).toFixed(1)}%)`;
+    document.getElementById('hdrBaseAcc').textContent = `base ${(d.baseline_accuracy * 100).toFixed(1)}%`;
     document.getElementById('hdrWrong').textContent = d.wrong_commits;
     document.getElementById('hdrWaste').textContent = d.wasted_per_req.toFixed(2);
 
     if (!showCard) return;
     card.style.display = 'block';
+    syncScrollLock();
+    card.classList.remove('card-reveal');
+    void card.offsetWidth;
+    card.classList.add('card-reveal');
+
     document.getElementById('benchHeader').textContent =
-      `Benchmark: ${d.data_dir}/${d.dataset} (${d.requests} requests, ${d.catalogue})`;
+      `Benchmark · ${d.data_dir}/${d.dataset} (${d.requests} requests, ${d.catalogue})`;
     document.getElementById('benchLatency').textContent =
-      `Latency: ${d.latency_ms.toFixed(2)} ms/word (p95 ${d.p95_ms.toFixed(2)} ms)`;
+      `${d.latency_ms.toFixed(2)} ms/word · p95 ${d.p95_ms.toFixed(2)} ms`;
 
     const cards = [
-      ['SCORE', `${d.score.toFixed(1)} (base ${d.baseline_score.toFixed(1)})`],
-      ['ACCURACY', `${(d.accuracy * 100).toFixed(1)}%`],
-      ['WRONG COMMITS', `${d.wrong_commits}`],
-      ['EARLINESS', `${d.early_words} words (${d.early_pct}%)`],
-      ['SEARCHES / REQ', `${d.searches_per_req.toFixed(2)} (waste ${d.wasted_per_req.toFixed(2)})`],
+      ['Score', `${d.score.toFixed(1)} (base ${d.baseline_score.toFixed(1)})`],
+      ['Accuracy', `${(d.accuracy * 100).toFixed(1)}%`],
+      ['Wrong Commits', `${d.wrong_commits}`],
+      ['Earliness', `${d.early_words} words (${d.early_pct}%)`],
+      ['Searches / Req', `${d.searches_per_req.toFixed(2)} (${d.wasted_per_req.toFixed(2)} waste)`],
     ];
     document.getElementById('benchGrid').innerHTML = cards.map(
-      ([k, v]) => `<div class="slot"><div class="k">${k}</div><div class="v">${v}</div></div>`
+      ([k, v]) => `<div class="slot filled"><div class="k">${k}</div><div class="v">${escHtml(v)}</div></div>`
     ).join('');
 
     document.getElementById('benchTags').innerHTML = Object.entries(d.by_tag).map(
-      ([tag, t]) => `<div class="pill">${tag} (n=${t.n}): <b>${t.score.toFixed(1)}</b> <span class="label">acc ${(t.accuracy*100).toFixed(0)}% · wrong ${t.wrong_commits}</span></div>`
+      ([tag, t]) => `<div class="tag-pill">${escHtml(formatTagLabel(tag))} (${t.n}): <b>${t.score.toFixed(1)}</b> · ${(t.accuracy * 100).toFixed(0)}% acc · ${t.wrong_commits} wrong</div>`
     ).join('');
   } finally {
     btn.disabled = false;
@@ -284,48 +1469,88 @@ async function runStream(instant = false) {
 
   const streamEl = document.getElementById('stream');
   streamEl.innerHTML = '';
+  prevSlotSnapshot = {};
+  renderSlots({});
+
   document.getElementById('agentBox').classList.remove('won');
-  document.getElementById('agentTitle').textContent = 'Listening...';
+  document.getElementById('agentBadge').textContent = 'Streaming';
+  document.getElementById('agentTitle').textContent = 'Listening word-by-word...';
   document.getElementById('agentMeta').textContent = '';
+
+  document.getElementById('baseBadge').textContent = 'Waiting';
   document.getElementById('baseTitle').textContent = 'Waiting for end of request...';
   document.getElementById('baseMeta').textContent = '';
-  renderSlots({});
+
+  document.getElementById('confBar').style.width = '0%';
+  document.getElementById('confText').textContent = '0.00 · Searches: 0';
+  document.getElementById('streamProgress').textContent = `0 / ${data.words.length} words`;
 
   let idx = 0;
   const stepFn = () => {
     if (idx >= data.steps.length) {
       clearInterval(timer);
+      timer = null;
       const a = data.agent;
       const b = data.baseline;
       if (a.final_filters) renderSlots(a.final_filters);
+      document.getElementById('streamProgress').textContent = `${data.words.length} / ${data.words.length} words · Done`;
+
       if (a.final_product) {
         document.getElementById('agentBox').classList.add('won');
-        document.getElementById('agentTitle').textContent = `${a.final_product.product_id}: ${a.final_product.title} (₹${a.final_product.price}, size ${a.final_product.size || 'Free'})`;
+        document.getElementById('agentBadge').textContent = a.committed_step
+          ? `Early Commit · ${a.early_words} words saved`
+          : 'Verified at End';
+        document.getElementById('agentTitle').textContent =
+          `${a.final_product.product_id} · ${a.final_product.title} (₹${a.final_product.price}, size ${a.final_product.size || 'Free'})`;
         document.getElementById('agentMeta').textContent = (
           a.committed_step
-            ? `Committed at word ${a.committed_step}/${data.words.length} (${a.early_words} words early!) | Searches: ${a.searches}`
-            : `Verified at finish() | Searches: ${a.searches}`
-        ) + (a.tier2_used ? ' | Tier-2 MiniLM fallback' : '');
+            ? `Committed at word ${a.committed_step}/${data.words.length} (${a.early_words} words early) · Searches: ${a.searches}`
+            : `Verified at finish() · Searches: ${a.searches}`
+        ) + (a.tier2_used ? ' · Tier-2 MiniLM fallback' : '');
+
+        if (!a.committed_step) {
+          document.getElementById('confBar').style.width = '100%';
+          document.getElementById('confText').textContent =
+            `1.00 · Searches: ${a.searches} · Verified at finish()` + (a.tier2_used ? ' (Tier-2)' : '');
+        }
+      } else {
+        document.getElementById('agentBadge').textContent = 'No match';
+        document.getElementById('agentTitle').textContent = 'No product found';
+        document.getElementById('agentMeta').textContent = `Searches: ${a.searches}`;
       }
+
+      document.getElementById('baseBadge').textContent = 'Waited to end';
       document.getElementById('baseTitle').textContent = b.final_product
-        ? `${b.final_product.product_id}: ${b.final_product.title} (₹${b.final_product.price}, size ${b.final_product.size || 'Free'})`
+        ? `${b.final_product.product_id} · ${b.final_product.title} (₹${b.final_product.price}, size ${b.final_product.size || 'Free'})`
         : 'No product found';
-      document.getElementById('baseMeta').textContent = `Waited until word ${data.words.length}/${data.words.length} (0 words early) | Searches: ${b.searches}`;
+      document.getElementById('baseMeta').textContent =
+        `Waited until word ${data.words.length}/${data.words.length} (0 words early) · Searches: ${b.searches}`;
       return;
     }
+
     const s = data.steps[idx++];
+    document.getElementById('streamProgress').textContent = `Word ${s.step} / ${data.words.length}`;
+
     const span = document.createElement('span');
     span.className = 'tok' + (s.commit ? ' commit' : (s.in_correction ? ' corr' : ''));
     span.textContent = s.word + (s.commit ? ' ✓ COMMIT' : '');
     streamEl.appendChild(span);
+
     renderSlots(s.filters);
     document.getElementById('confBar').style.width = Math.round(s.confidence * 100) + '%';
-    const reasonTxt = s.reason ? ` | ${s.reason}` : (s.in_correction ? ' | Correction detected' : (s.in_closing ? ' | Closing cue' : ''));
-    document.getElementById('confText').textContent = `${s.confidence.toFixed(2)} | Searches: ${s.searches_so_far}${reasonTxt}`;
+    const reasonTxt = s.reason
+      ? ` · ${s.reason}`
+      : (s.in_correction ? ' · Correction detected' : (s.in_closing ? ' · Closing cue' : ''));
+    document.getElementById('confText').textContent =
+      `${s.confidence.toFixed(2)} · Searches: ${s.searches_so_far}${reasonTxt}`;
+
     if (s.commit_product) {
       document.getElementById('agentBox').classList.add('won');
-      document.getElementById('agentTitle').textContent = `EARLY COMMIT → ${s.commit_product.product_id}: ${s.commit_product.title}`;
-      document.getElementById('agentMeta').textContent = `Shown at word ${s.step}/${data.words.length} (${data.words.length - s.step} words early!)`;
+      document.getElementById('agentBadge').textContent = `Early Commit · Word ${s.step}/${data.words.length}`;
+      document.getElementById('agentTitle').textContent =
+        `${s.commit_product.product_id} · ${s.commit_product.title}`;
+      document.getElementById('agentMeta').textContent =
+        `Committed ${data.words.length - s.step} words early · Searches: ${s.searches_so_far}`;
     }
   };
 
@@ -407,7 +1632,8 @@ async function flushWhisper() {
       runStream(true);
     }
   } catch (err) {
-    document.getElementById('voiceStatus').textContent = 'Voice error: ' + (err.name === 'AbortError' ? 'transcription timed out' : err.message);
+    document.getElementById('voiceStatus').textContent =
+      'Voice error: ' + (err.name === 'AbortError' ? 'transcription timed out' : err.message);
   } finally {
     clearTimeout(timerId);
     transcribeBusy = false;
@@ -464,6 +1690,7 @@ function resetMicButton() {
   const btn = document.getElementById('micBtn');
   btn.classList.remove('active');
   btn.textContent = 'Speak (Voice)';
+  document.getElementById('voiceDot').classList.remove('live');
   document.getElementById('voiceStatus').textContent = 'Voice stopped.';
 }
 
@@ -502,6 +1729,7 @@ async function toggleMic() {
   pcmTotalSamples = 0;
   btn.classList.add('active');
   btn.textContent = 'Stop Listening';
+  document.getElementById('voiceDot').classList.add('live');
 
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
     try {
@@ -537,6 +1765,15 @@ runBenchmark(false);
 
 let catalogueData = null;
 let catShowAll = false;
+let activeFacetTab = null;
+
+function setFacetTab(tab) {
+  activeFacetTab = (activeFacetTab === tab) ? null : tab;
+  document.querySelectorAll('#catTabBar .cat-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === activeFacetTab);
+  });
+  renderFacetChips();
+}
 
 function escHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
@@ -549,6 +1786,12 @@ async function toggleCatalogue(forceState) {
   const btn = document.getElementById('catBtn');
   const open = typeof forceState === 'boolean' ? forceState : card.style.display === 'none';
   card.style.display = open ? 'block' : 'none';
+  syncScrollLock();
+  if (open) {
+    card.classList.remove('card-reveal');
+    void card.offsetWidth;
+    card.classList.add('card-reveal');
+  }
   btn.classList.toggle('active', open);
   btn.textContent = open ? 'Hide Catalogue' : 'Browse Catalogue';
   if (open && !catalogueData) {
@@ -561,7 +1804,7 @@ async function loadCatalogue() {
   const res = await fetch('/api/catalogue');
   catalogueData = await res.json();
   const f = catalogueData.facets || {};
-  const range = (f.min_price != null && f.max_price != null) ? ` | ₹${f.min_price}–₹${f.max_price}` : '';
+  const range = (f.min_price != null && f.max_price != null) ? ` · ₹${f.min_price}–₹${f.max_price}` : '';
   document.getElementById('catHeader').textContent = `Catalogue (${catalogueData.data_dir})`;
   document.getElementById('catCount').textContent = `${catalogueData.count} items${range}`;
 
@@ -580,26 +1823,29 @@ async function loadCatalogue() {
 }
 
 function renderFacetChips() {
-  if (!catalogueData) return;
+  const box = document.getElementById('catFacets');
+  if (!catalogueData || !activeFacetTab) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
   const f = catalogueData.facets || {};
-  const active = {
-    brand: document.getElementById('catBrand').value,
-    category: document.getElementById('catCat').value,
-    colour: document.getElementById('catColour').value,
-    size: document.getElementById('catSize').value,
+  const map = {
+    category: { selectId: 'catCat', values: f.categories || [] },
+    brand: { selectId: 'catBrand', values: f.brands || [] },
+    colour: { selectId: 'catColour', values: f.colours || [] },
+    size: { selectId: 'catSize', values: f.sizes || [] },
   };
-  const groups = [
-    { key: 'brand', selectId: 'catBrand', label: 'Brands', values: f.brands || [] },
-    { key: 'category', selectId: 'catCat', label: 'Categories', values: f.categories || [] },
-    { key: 'colour', selectId: 'catColour', label: 'Colours', values: f.colours || [] },
-    { key: 'size', selectId: 'catSize', label: 'Sizes', values: f.sizes || [] },
-  ];
-  document.getElementById('catFacets').innerHTML = groups.map(g => {
-    const chips = g.values.map(v => {
-      const cls = active[g.key] === v ? 'chip active' : 'chip';
-      return `<button type="button" class="${cls}" onclick="toggleFacetChip('${g.selectId}', ${JSON.stringify(v).replace(/"/g, '&quot;')})">${escHtml(v)}</button>`;
-    }).join('');
-    return `<div class="cat-facet-row"><span class="cat-facet-lbl">${g.label}</span>${chips}</div>`;
+  const group = map[activeFacetTab];
+  if (!group) {
+    box.style.display = 'none';
+    return;
+  }
+  const activeVal = document.getElementById(group.selectId).value;
+  box.style.display = 'flex';
+  box.innerHTML = group.values.map(v => {
+    const cls = activeVal === v ? 'chip active' : 'chip';
+    return `<button type="button" class="${cls}" onclick="toggleFacetChip('${group.selectId}', ${JSON.stringify(v).replace(/"/g, '&quot;')})">${escHtml(v)}</button>`;
   }).join('');
 }
 
@@ -677,23 +1923,33 @@ function renderCatalogueRows() {
   const visible = matches.slice(0, limit);
   const tbody = document.getElementById('catBody');
   if (visible.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="8" class="label" style="text-align:center; padding:16px;">No matching catalogue items.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4" class="label" style="text-align:center; padding:24px;">No matching catalogue items.</td></tr>';
   } else {
     tbody.innerHTML = visible.map(item => {
       const pid = escHtml(item.product_id);
       const priceText = item.price != null ? '₹' + item.price : '—';
+      const sizeText = item.size ? escHtml(item.size) : 'Free';
       return `<tr>
-        <td><b>${pid}</b></td>
-        <td><div>${escHtml(item.title)}</div><div class="cat-desc">${escHtml(item.description)}</div></td>
-        <td>${escHtml(item.brand)}</td>
-        <td>${escHtml(item.category)}</td>
-        <td>${escHtml(item.colour)}</td>
-        <td><b>${escHtml(item.size)}</b></td>
-        <td>${priceText}</td>
+        <td>
+          <div class="cat-prod-head">
+            <span class="cat-id">${pid}</span>
+            <span class="cat-title">${escHtml(item.title)}</span>
+          </div>
+          <div class="cat-desc">${escHtml(item.description)}</div>
+        </td>
+        <td>
+          <div class="cat-attrs">
+            <span class="attr-pill">${escHtml(item.category)}</span>
+            <span class="attr-pill">${escHtml(item.brand)}</span>
+            <span class="attr-pill">${escHtml(item.colour)}</span>
+            <span class="attr-pill">Size <b>${sizeText}</b></span>
+          </div>
+        </td>
+        <td style="text-align:right;"><span class="cat-price">${priceText}</span></td>
         <td>
           <div class="cat-actions">
             <button type="button" onclick="useCatalogueItem('${pid}', false)" title="Put query in search box">Fill</button>
-            <button type="button" class="secondary" onclick="useCatalogueItem('${pid}', true)" title="Fill search box & stream words">Stream</button>
+            <button type="button" class="secondary" onclick="useCatalogueItem('${pid}', true)" title="Fill search box &amp; stream words">Stream</button>
           </div>
         </td>
       </tr>`;
@@ -702,13 +1958,13 @@ function renderCatalogueRows() {
 
   const footer = document.getElementById('catFooter');
   const range = (catalogueData.facets?.min_price != null)
-    ? ` | Price range ₹${catalogueData.facets.min_price}–₹${catalogueData.facets.max_price}` : '';
+    ? ` · Price range ₹${catalogueData.facets.min_price}–₹${catalogueData.facets.max_price}` : '';
   document.getElementById('catCount').textContent = `Showing ${matches.length} of ${catalogueData.count} items${range}`;
   if (matches.length > limit) {
     footer.innerHTML = `<span>Showing first ${limit} of ${matches.length} matches.</span>` +
       `<button type="button" onclick="catShowAll=true; renderCatalogueRows()" style="padding:4px 10px; font-size:11px;">Show all ${matches.length}</button>`;
   } else {
-    footer.innerHTML = `<span>Tip: click any Brand/Category/Colour/Size chip above to filter, or click Fill / Stream to test in the search box above.</span><span></span>`;
+    footer.innerHTML = `<span>Tip: click any facet chip above to filter, or click Fill / Stream to test in the prompt bar.</span><span></span>`;
   }
 }
 </script>

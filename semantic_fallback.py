@@ -132,6 +132,29 @@ class MiniLMSemanticFallback:
         norms = np.linalg.norm(pooled, axis=1, keepdims=True)
         return pooled / np.clip(norms, 1e-9, None)
 
+    def infer_categories(
+        self,
+        query_text: str,
+        min_sim: float = 0.28,
+        top_k: int = 3,
+        max_drop: float = 0.10,
+    ) -> List[str]:
+        """Return up to top_k plausible categories within max_drop of the top score."""
+        if not query_text.strip() or not self._ensure_loaded():
+            return []
+        q_vec = self._encode([query_text])[0]
+        sims = self._cat_vecs @ q_vec
+        order = sims.argsort()[::-1]
+        best_sim = float(sims[int(order[0])])
+        if best_sim < min_sim:
+            return []
+        out: List[str] = []
+        for idx in order[:top_k]:
+            sim = float(sims[int(idx)])
+            if sim >= min_sim and (best_sim - sim) <= max_drop:
+                out.append(self.categories[int(idx)])
+        return out
+
     def infer_category(self, query_text: str, min_sim: float = 0.28, min_margin: float = 0.02) -> Optional[str]:
         """Predict canonical category from unseen shopper phrasing."""
         if not query_text.strip() or not self._ensure_loaded():
@@ -165,7 +188,8 @@ class MiniLMSemanticFallback:
         if len(hits) <= 1 or not query_text.strip() or not self._ensure_loaded():
             return hits, False
         cand_texts = [
-            f"{h.get('title', '')}. {h.get('description', '')}" for h in hits[:15]
+            f"{h.get('title', '')} ({h.get('colour', '')}). {h.get('description', '')}"
+            for h in hits[:15]
         ]
         vecs = self._encode([query_text] + cand_texts)
         q_vec, c_vecs = vecs[0], vecs[1:]

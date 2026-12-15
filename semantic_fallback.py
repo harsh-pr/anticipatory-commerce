@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import csv
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -43,37 +43,52 @@ class MiniLMSemanticFallback:
         self._col_vecs = None
 
     def _build_schema_texts(self, catalogue_path: Path) -> None:
-        cat_snippets: Dict[str, List[str]] = defaultdict(list)
-        cat_seen: Dict[str, set] = defaultdict(set)
+        cat_word_scores: Dict[str, Counter] = defaultdict(Counter)
         colours_set = set()
-        brands_low = set()
+        colours_words = set()
+        brands_words = set()
+        size_words = {
+            "small", "medium", "large", "single", "double", "queen", "king",
+            "free", "one", "xxl", "xxs", "ml",
+        }
 
         with open(catalogue_path, newline="", encoding="utf-8") as fh:
             rows = list(csv.DictReader(fh))
         for r in rows:
             if r.get("brand"):
-                brands_low.add(r["brand"].strip().lower())
+                for bw in re.findall(r"[a-z]{2,}", r["brand"].strip().lower()):
+                    brands_words.add(bw)
             if r.get("colour"):
-                colours_set.add(r["colour"].strip())
+                col = r["colour"].strip()
+                colours_set.add(col)
+                for cw in re.findall(r"[a-z]{3,}", col.lower()):
+                    colours_words.add(cw)
+            if r.get("size"):
+                for sw in re.findall(r"[a-z]{3,}", r["size"].strip().lower()):
+                    size_words.add(sw)
+
+        exclude_words = brands_words | colours_words | size_words | _NON_DESC_WORDS
 
         for r in rows:
             cat = r["category"].strip()
-            if cat not in cat_seen:
-                cat_seen[cat] = set()
-            # Keep schema-level descriptive nouns/adjectives (strip brand & SKU identifiers)
-            raw_text = f"{r.get('title', '')} {r.get('description', '')}".lower()
-            words = [
-                w for w in re.findall(r"[a-z]{3,}", raw_text)
-                if w not in brands_low and w not in _NON_DESC_WORDS
+            title_words = [
+                w for w in re.findall(r"[a-z]{3,}", r.get("title", "").lower())
+                if w not in exclude_words
             ]
-            for w in words:
-                if w not in cat_seen[cat] and len(cat_snippets[cat]) < 14:
-                    cat_seen[cat].add(w)
-                    cat_snippets[cat].append(w)
+            desc_words = [
+                w for w in re.findall(r"[a-z]{3,}", r.get("description", "").lower())
+                if w not in exclude_words
+            ]
+            # Weight title product nouns higher than generic description adjectives
+            for w in title_words:
+                cat_word_scores[cat][w] += 3
+            for w in desc_words:
+                cat_word_scores[cat][w] += 1
 
-        self.categories = sorted(cat_snippets.keys())
+        self.categories = sorted(cat_word_scores.keys())
         self.category_texts = [
-            f"{cat}: {' '.join(cat_snippets[cat])}" for cat in self.categories
+            f"{cat}: {' '.join(w for w, _ in cat_word_scores[cat].most_common(22))}"
+            for cat in self.categories
         ]
         self.colours = sorted(colours_set)
         self.colour_texts = [f"{c} colour shade" for c in self.colours]
@@ -138,6 +153,7 @@ class MiniLMSemanticFallback:
         min_sim: float = 0.28,
         top_k: int = 3,
         max_drop: float = 0.10,
+        allowed_categories: Optional[set] = None,
     ) -> List[str]:
         """Return up to top_k plausible categories within max_drop of the top score."""
         if not query_text.strip() or not self._ensure_loaded():
@@ -145,14 +161,21 @@ class MiniLMSemanticFallback:
         q_vec = self._encode([query_text])[0]
         sims = self._cat_vecs @ q_vec
         order = sims.argsort()[::-1]
-        best_sim = float(sims[int(order[0])])
+        allowed_low = {c.lower() for c in allowed_categories} if allowed_categories is not None else None
+        filtered = [
+            int(idx) for idx in order
+            if allowed_low is None or self.categories[int(idx)].lower() in allowed_low
+        ]
+        if not filtered:
+            return []
+        best_sim = float(sims[filtered[0]])
         if best_sim < min_sim:
             return []
         out: List[str] = []
-        for idx in order[:top_k]:
-            sim = float(sims[int(idx)])
+        for idx in filtered[:top_k]:
+            sim = float(sims[idx])
             if sim >= min_sim and (best_sim - sim) <= max_drop:
-                out.append(self.categories[int(idx)])
+                out.append(self.categories[idx])
         return out
 
     def infer_category(self, query_text: str, min_sim: float = 0.28, min_margin: float = 0.02) -> Optional[str]:
@@ -189,7 +212,7 @@ class MiniLMSemanticFallback:
             return hits, False
         cand_texts = [
             f"{h.get('title', '')} ({h.get('colour', '')}). {h.get('description', '')}"
-            for h in hits[:15]
+            for h in hits[:20]
         ]
         vecs = self._encode([query_text] + cand_texts)
         q_vec, c_vecs = vecs[0], vecs[1:]

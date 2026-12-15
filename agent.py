@@ -7,11 +7,34 @@ from __future__ import annotations
 
 import csv
 import os
+import re
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 import search
-from nlu import ParseState, StreamingNLU, clean_token
+from nlu import (
+    BUDGET_POST_CUES,
+    BUDGET_PRE_CUES,
+    COLOUR_SYNONYMS,
+    CONDITIONAL_COLOUR_SYNONYMS,
+    CORRECTION_OPENERS,
+    CORRECTION_SINGLE,
+    FILTER_INTRODUCERS,
+    FRACTION_PREFIXES,
+    GLUED_BUDGET_RE,
+    GLUED_MIN_BUDGET_RE,
+    GLUED_SIZE_RE,
+    MIN_BUDGET_PRE_CUES,
+    SCALE_WORDS,
+    SIZE_POST_CUES,
+    SIZE_PRE_CUES,
+    SIZE_SYNONYMS,
+    TENS_WORDS,
+    UNIT_WORDS,
+    ParseState,
+    StreamingNLU,
+    clean_token,
+)
 from semantic_fallback import MiniLMSemanticFallback
 
 SIZELESS_CATEGORIES_DEFAULT: Set[str] = {"backpacks", "caps", "headphones", "watches", "wallets"}
@@ -61,15 +84,21 @@ class Agent:
         sized_categories: Set[str] = set()
         numeric_sizes: Set[str] = set()
         extra_sizes: Set[str] = set()
+        category_sizes: Dict[str, Set[str]] = {}
 
         with open(cat_path, newline="", encoding="utf-8") as fh:
             for row in csv.DictReader(fh):
                 brands.add(row["brand"])
-                categories.add(row["category"])
+                cat_val = row["category"]
+                categories.add(cat_val)
                 colours.add(row["colour"])
                 sz = row["size"].strip()
+                cat_key = cat_val.lower()
+                if cat_key not in category_sizes:
+                    category_sizes[cat_key] = set()
                 if sz:
-                    sized_categories.add(row["category"])
+                    sized_categories.add(cat_val)
+                    category_sizes[cat_key].add(sz)
                     if sz.replace(".", "", 1).isdigit():
                         numeric_sizes.add(sz)
                     else:
@@ -85,9 +114,64 @@ class Agent:
             colours=colours,
             numeric_sizes=numeric_sizes,
             extra_sizes=extra_sizes,
+            category_sizes=category_sizes,
         )
         self.semantic = MiniLMSemanticFallback(catalogue_path=cat_path)
+        self._cat_noise_tokens: Set[str] = self._build_cat_noise_tokens(
+            brands=brands,
+            colours=colours,
+            numeric_sizes=numeric_sizes,
+            extra_sizes=extra_sizes,
+        )
         self.state: Optional[ParseState] = None
+
+    @staticmethod
+    def _build_cat_noise_tokens(
+        brands: Set[str],
+        colours: Set[str],
+        numeric_sizes: Set[str],
+        extra_sizes: Set[str],
+    ) -> Set[str]:
+        noise: Set[str] = set(STOPWORDS)
+        for col in list(colours) + list(COLOUR_SYNONYMS.keys()) + list(CONDITIONAL_COLOUR_SYNONYMS.keys()):
+            noise.update(col.lower().split())
+        for br in brands:
+            noise.update(br.lower().split())
+        for sz in list(extra_sizes) + list(numeric_sizes) + list(SIZE_SYNONYMS.keys()):
+            noise.update(sz.lower().split())
+        for word_set in (
+            BUDGET_PRE_CUES, MIN_BUDGET_PRE_CUES, BUDGET_POST_CUES,
+            SIZE_PRE_CUES, SIZE_POST_CUES, TENS_WORDS, SCALE_WORDS,
+            FRACTION_PREFIXES, CORRECTION_SINGLE, CORRECTION_OPENERS,
+        ):
+            noise.update(word_set)
+        # Keep English "tees" (= t-shirts) intact while stripping pure number words
+        noise.update(w for w in UNIT_WORDS if w != "tees")
+        noise.update({
+            "asap", "soon", "today", "week", "bhai", "yaar", "bro", "sister",
+            "brother", "mom", "dad", "father", "mother", "friend",
+            "most", "least", "more", "less", "than", "higher", "lower", "greater", "costlier",
+            "exceeding", "no", "not", "sorry", "oops", "wait", "actually", "meant",
+            "say", "instead", "change", "switch", "cancel", "rephrase", "item",
+            "product", "colour", "color", "size", "max", "budget", "maximum",
+            "minimum", "at", "within", "upto", "up", "about", "around", "spending",
+            "should", "be", "has", "have", "had", "i'd", "i'm", "i'll", "it's",
+            "small", "medium", "large", "xxl", "xxs", "xl", "xs", "single",
+            "double", "queen", "king", "litre", "liter", "litres", "liters",
+        })
+        return noise
+
+    def _semantic_category_query(self) -> str:
+        """Build a clean query keeping product-category cues without colour/brand/budget noise."""
+        out: List[str] = []
+        for raw in self.state.raw_words:
+            t = clean_token(raw)
+            if not t or t in self._cat_noise_tokens:
+                continue
+            if re.search(r"\d", t):
+                continue
+            out.append(t)
+        return " ".join(out)
 
     def start(self, request_id: str) -> None:
         self.request_id = request_id
@@ -235,6 +319,14 @@ class Agent:
 
         # Information sufficiency threshold before spending a search
         cat = active.get("category")
+        if cat is None:
+            # Without a category, a search usually hits many unrelated items and
+            # finish() must still recover the category via MiniLM. Only search early
+            # when all 3 remaining non-category facets pin down a specific shelf.
+            n_non_cat = sum(1 for k in ("colour", "size", "brand") if active.get(k) is not None)
+            if n_non_cat < 3:
+                return False
+
         is_sizeless = cat in self.sizeless_categories
         n_cat_slots = sum(
             1 for k in ("category", "colour", "size", "brand") if active.get(k) is not None
@@ -403,30 +495,88 @@ class Agent:
         excl_key = self._excluded_key(self.state.excluded)
         q = self._query_text()
 
-        # Fast path: already matched a single SKU or covered complete shelf
-        if key == self.last_searched_key and excl_key == self.last_excluded_key and self.last_hits:
+        # Fast path: already matched a single SKU, or category was explicitly parsed
+        # on the exact same shelf search. When category is still None and multiple
+        # hits matched, run Tier-2 semantic category recovery first.
+        if (
+            key == self.last_searched_key
+            and excl_key == self.last_excluded_key
+            and self.last_hits
+            and (active.get("category") is not None or len(self.last_hits) == 1)
+        ):
             return self._pick_hit(q, self.last_hits)
 
         # Tier-2 semantic slot recovery if category was missed completely by rules
         explicit_active = dict(active)
         inferred_cats: List[str] = []
+        compat_cats: Optional[Set[str]] = None
+        if explicit_active.get("size") is not None and self.nlu.category_sizes:
+            sz_low = str(explicit_active["size"]).lower()
+            matched_sz_cats = {
+                c for c, szs in self.nlu.category_sizes.items()
+                if szs and sz_low in {s.lower() for s in szs}
+            }
+            if matched_sz_cats:
+                compat_cats = matched_sz_cats
+
+        # Helper to reuse complete cached shelf locally without spending an extra search
+        def _local_shelf_filter(trial_filters: Dict[str, object]) -> List[dict]:
+            if not (self.shelf_complete and self.shelf_key is not None and self.shelf_hits):
+                return []
+            prev_dict = dict(self.shelf_key)
+            for pk, pv in prev_dict.items():
+                if pk == "max_price":
+                    if trial_filters.get("max_price") is None or int(trial_filters["max_price"]) > int(pv):
+                        return []
+                elif pk == "min_price":
+                    if trial_filters.get("min_price") is None or int(trial_filters["min_price"]) < int(pv):
+                        return []
+                elif str(trial_filters.get(pk)) != pv:
+                    return []
+            return [h for h in self.shelf_hits if self._matches_filters(h, trial_filters, self.state.excluded)]
+
         if active.get("category") is None and q:
-            inferred_cats = self.semantic.infer_categories(q)
+            # With >= 2 explicit non-category constraints, fetch the filtered shelf ONCE (k=100)
+            # so MiniLM only ranks categories that genuinely exist in stock under those constraints
+            # (zero multi-category probe waste!).
+            if len(explicit_active) >= 2 and not self.shelf_complete:
+                self._run_search(explicit_active, k=100)
+
+            cat_q = self._semantic_category_query() or q
+            can_use_shelf = bool(self.shelf_complete and _local_shelf_filter(explicit_active))
+            if can_use_shelf:
+                avail_cats = {h["category"].lower() for h in _local_shelf_filter(explicit_active)}
+                if compat_cats is not None:
+                    avail_cats = (avail_cats & compat_cats) or avail_cats
+                inferred_cats = self.semantic.infer_categories(
+                    cat_q, min_sim=0.22, top_k=3, max_drop=0.12, allowed_categories=avail_cats
+                )
+            else:
+                inferred_cats = self.semantic.infer_categories(
+                    cat_q, allowed_categories=compat_cats
+                )
+                if not inferred_cats and compat_cats is not None:
+                    inferred_cats = self.semantic.infer_categories(cat_q)
+
             if inferred_cats:
                 active = dict(explicit_active, category=inferred_cats[0])
                 self.state.filters["category"] = inferred_cats[0]
                 self.tier2_used = True
 
-        # Run final verification search with full request
+        # Run final verification search with full request (or reuse complete local shelf)
+        can_reuse_complete = bool(self.shelf_complete and _local_shelf_filter(explicit_active))
         if active or q:
-            hits = self._search_filtered(q, active, k=15)
+            hits = _local_shelf_filter(active)
+            if not hits and not can_reuse_complete:
+                fetch_k = 15 if active.get("category") is not None else 30
+                hits = self._search_filtered(q, active, k=fetch_k)
             if hits:
                 return self._pick_hit(q, hits)
 
         # Try runner-up Tier-2 categories with explicit user filters before relaxing anything
         for alt_cat in inferred_cats[1:]:
             trial = dict(explicit_active, category=alt_cat)
-            hits = self._search_filtered(q, trial, k=15)
+            hits = _local_shelf_filter(trial) if can_reuse_complete else self._search_filtered(q, trial, k=15)
             if hits:
                 self.state.filters["category"] = alt_cat
                 self.tier2_used = True
@@ -439,16 +589,16 @@ class Agent:
                 v.lower() for v in self.state.excluded.get("colour", set())
             }:
                 trial = dict(active, colour=inferred_col)
-                hits = self._search_filtered(q, trial, k=15)
+                hits = _local_shelf_filter(trial) or self._search_filtered(q, trial, k=15)
                 if hits:
                     self.state.filters["colour"] = inferred_col
                     self.tier2_used = True
                     return self._pick_hit(q, hits)
 
         # Graceful fallback relaxation: drop an unrequested Tier-2 category guess
-        # before dropping explicit colour or brand constraints.
+        # before dropping explicit size, brand, or colour constraints.
         relax_order = (
-            ("min_price", "max_price", "size", "category", "brand", "colour")
+            ("category", "min_price", "max_price", "size", "brand", "colour")
             if inferred_cats
             else ("min_price", "max_price", "brand", "size", "colour", "category")
         )
@@ -458,7 +608,7 @@ class Agent:
                 relaxed.pop(drop)
                 if drop == "category" and inferred_cats:
                     self.state.filters["category"] = None
-                hits = self._search_filtered(q, relaxed, k=10)
+                hits = _local_shelf_filter(relaxed) or self._search_filtered(q, relaxed, k=10)
                 if hits:
                     return self._pick_hit(q, hits)
 

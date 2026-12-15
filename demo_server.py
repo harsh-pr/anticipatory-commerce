@@ -188,18 +188,23 @@ def get_catalogue_payload() -> dict:
     }
 
 
-def _build_whisper_prompt(cat_by_id: dict) -> str:
+def _build_whisper_prompt(cat_by_id: dict) -> tuple[str, str]:
     brands = sorted({r["brand"] for r in cat_by_id.values() if r.get("brand")})
     cats = sorted({r["category"] for r in cat_by_id.values() if r.get("category")})
+    cols = sorted({r["colour"] for r in cat_by_id.values() if r.get("colour")})
     hinglish = (
         "kaala, safed, gulabi, neela, bhura, peela, laal, "
         "saadhe teen hazaar, dhai hazaar, pandrah sau, chahiye, milega, dikhao"
     )
-    return (
-        "Shopping request with brands: " + ", ".join(brands)
+    prompt = (
+        "Shopping request for tan leather boots, olive chinos, beige loafers. "
+        "Brands: " + ", ".join(brands)
         + ". Categories: " + ", ".join(cats)
+        + ". Colours: " + ", ".join(cols)
         + ". Hinglish terms: " + hinglish + "."
     )
+    hotwords = ", ".join(brands + cats + cols)
+    return prompt, hotwords
 
 
 def _ensure_cuda_dlls() -> None:
@@ -267,17 +272,19 @@ def transcribe_wav(wav_bytes: bytes) -> dict:
     if len(audio) < 1600:
         return {"text": "", "backend": backend, "latency_ms": 0.0}
 
-    prompt = _build_whisper_prompt(cat_by_id)
+    prompt, hotwords = _build_whisper_prompt(cat_by_id)
     try:
         segments, _ = model.transcribe(
-            audio, language="en", beam_size=1, vad_filter=True, initial_prompt=prompt
+            audio, language="en", beam_size=1, vad_filter=True,
+            initial_prompt=prompt, hotwords=hotwords,
         )
         text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
     except RuntimeError:
         # Runtime CUDA DLL error -> switch cleanly to CPU int8
         model, backend = _get_whisper_model(force_cpu=True)
         segments, _ = model.transcribe(
-            audio, language="en", beam_size=1, vad_filter=True, initial_prompt=prompt
+            audio, language="en", beam_size=1, vad_filter=True,
+            initial_prompt=prompt, hotwords=hotwords,
         )
         text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
 

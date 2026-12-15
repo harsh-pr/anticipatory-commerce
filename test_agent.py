@@ -281,6 +281,135 @@ class TestStreamingNLUAndAgent(unittest.TestCase):
         self.assertEqual(self._parse("short sleeve tee").filters["category"], "t-shirts")
         self.assertEqual(self._parse("kurta except strido").excluded["brand"], {"Strydo"})
 
+    def test_round2_hardening_budgets_hesitations_refusals_and_canonical_priority(self):
+        # Comparative upper-budget grammar must not hijack category ("lower") or min_price
+        st = self._parse("navy sneakers lower than 3000 please")
+        self.assertEqual(st.filters["category"], "sneakers")
+        self.assertEqual(st.filters["max_price"], 3000)
+        self.assertIsNone(st.filters["min_price"])
+
+        st2 = self._parse("maroon kurta no higher than 1200 not exceeding 1200")
+        self.assertEqual(st2.filters["max_price"], 1200)
+        self.assertIsNone(st2.filters["min_price"])
+        self.assertFalse(st2.in_correction)
+
+        st3 = self._parse("zara Loomsy laal dress do hazaar se zyada nahi thank you so much")
+        self.assertEqual(st3.filters["max_price"], 2000)
+        self.assertIsNone(st3.filters["min_price"])
+
+        # Space-rupee, dash range, grand scale, hesitation, time guard, and 1XL/30W/small-sized
+        self.assertEqual(self._parse("shirt up to ₹ 2000").filters["max_price"], 2000)
+        st_rng = self._parse("black jeans 30w 500-1500")
+        self.assertEqual(st_rng.filters["size"], "30")
+        self.assertEqual(st_rng.filters["min_price"], 500)
+        self.assertEqual(st_rng.filters["max_price"], 1500)
+
+        st_hes = self._parse("kurta size uh 1XL less than uh 1500 small-sized closes at 8 pm")
+        self.assertEqual(st_hes.filters["max_price"], 1500)
+        self.assertEqual(st_hes.filters["size"], "S")  # "8 pm" must not overwrite size
+
+        self.assertEqual(self._parse("tshirt size M. one more thing, red").filters["size"], "M")
+        self.assertEqual(self._parse("kurta maximum three grand").filters["max_price"], 3000)
+        self.assertEqual(self._parse("sandals spending seven hundred at most 7 UK").filters["size"], "7")
+
+        st_adj = self._parse("sneakers size eleven four thousand five hundred or below")
+        self.assertEqual(st_adj.filters["size"], "11")
+        self.assertEqual(st_adj.filters["max_price"], 4500)
+        self.assertEqual(self._parse("sneakers below two and a half thousand").filters["max_price"], 2500)
+
+        # Post-posed & indirect refusals and 4-char/stretched typos
+        st_ref = self._parse("maroon sweatshirt red nahi chahiye avoid blue not in green")
+        self.assertEqual(st_ref.filters["colour"], "maroon")
+        self.assertEqual(st_ref.excluded["colour"], {"red", "blue", "green"})
+
+        st_ty = self._parse("keesar loom grye nvay beie yeellow meduim exta large")
+        self.assertEqual(st_ty.filters["brand"], "Kesar Loom")
+        self.assertEqual(st_ty.filters["colour"], "yellow")
+        self.assertEqual(st_ty.filters["size"], "XL")
+
+        # Canonical-first schema priority + category-switch incompatible size reset
+        r2 = StreamingNLU(
+            brands={"Krono"},
+            categories={"scarves", "boots", "blazers"},
+            colours={"charcoal", "cream", "teal"},
+            category_sizes={"boots": {"7", "8"}, "blazers": {"M", "L"}, "scarves": set()},
+        )
+        st_can = ParseState()
+        for w in "cream Krono scarf".split():
+            r2.feed_word(st_can, w)
+        self.assertEqual(st_can.filters["colour"], "cream")
+        self.assertEqual(st_can.filters["category"], "scarves")
+
+        st_sw = ParseState()
+        for w in "charcoal Krono boots size 8, oops blazer".split():
+            r2.feed_word(st_sw, w)
+        self.assertEqual(st_sw.filters["colour"], "charcoal")
+        self.assertEqual(st_sw.filters["category"], "blazers")
+        self.assertIsNone(st_sw.filters["size"])
+
+    def test_round2_grammar_units_fuzzy_and_tan_guards(self):
+        # "extra extra large" -> XXL, "at most" guard, English "tees" vs size,
+        # metric capacity units, non-fuzzy schema words ("water", "shirts", "khakis"), "10 colour" -> tan
+        r2 = StreamingNLU(
+            brands={"Sutrava", "Thalyx", "Orvane", "Zenmark"},
+            categories={"shorts", "polo t-shirts", "water bottles", "sweaters", "chinos", "boots"},
+            colours={"tan", "beige", "maroon", "navy", "green"},
+            extra_sizes={"500ml", "750ml", "1000ml", "XXL", "XS"},
+        )
+
+        st_xxl = ParseState()
+        for w in "navy blazers size extra extra large Sutrava".split():
+            r2.feed_word(st_xxl, w)
+        self.assertEqual(st_xxl.filters["size"], "XXL")
+
+        st_at_most = ParseState()
+        for w in "beige boots Thalyx at most".split():
+            r2.feed_word(st_at_most, w)
+        self.assertTrue(st_at_most.trailing_blocker)
+        self.assertFalse(st_at_most.in_tail)
+
+        st_tees = ParseState()
+        for w in "green XS size collared tees".split():
+            r2.feed_word(st_tees, w)
+        self.assertEqual(st_tees.filters["size"], "XS")
+
+        st_litres = ParseState()
+        for w in "green Zenmark water bottle 1L".split():
+            r2.feed_word(st_litres, w)
+        self.assertEqual(st_litres.filters["size"], "1000ml")
+        for tok, exp in [("half litre", "500ml"), ("three quarter litre", "750ml"), ("one litre", "1000ml")]:
+            st_u = ParseState()
+            for w in f"water bottle {tok}".split():
+                r2.feed_word(st_u, w)
+            self.assertEqual(st_u.filters["size"], exp)
+
+        st_nf = ParseState()
+        for w in "maroon polo shirts water flask khakis".split():
+            r2.feed_word(st_nf, w)
+        self.assertIsNone(st_nf.filters["category"])  # must not fuzzy-map shirts->shorts or water->sweaters
+        self.assertEqual(st_nf.filters["colour"], "maroon")  # khakis must not overwrite maroon->beige
+
+        st_tan = ParseState()
+        for w in "boots in 10 colour".split():
+            r2.feed_word(st_tan, w)
+        self.assertEqual(st_tan.filters["colour"], "tan")
+
+        r2_denim = StreamingNLU(
+            brands={"Bhumi", "Vantar"},
+            categories={"jeans", "denim shorts"},
+            colours={"black", "blue", "navy"},
+        )
+        for txt, exp_cat in [
+            ("navy denim short", "denim shorts"),
+            ("black jean shorts", None),
+            ("blue denim half pants", None),
+            ("blue jean size 38", "jeans"),
+        ]:
+            st_d = ParseState()
+            for w in txt.split():
+                r2_denim.feed_word(st_d, w)
+            self.assertEqual(st_d.filters["category"], exp_cat)
+
 
 if __name__ == "__main__":
     unittest.main()
